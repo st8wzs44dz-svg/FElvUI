@@ -439,7 +439,7 @@ internal sealed class MainConfigWindow : Window
 
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextDisabled("单独统一所有模块（咏唱条 + 三套血条 + 小队列表）条体材质：");
+        ImGui.TextDisabled("单独统一所有模块（咏唱条 + 三套血条 + 小队列表 + 仇恨列表）条体材质：");
         ImGui.SetNextItemWidth(260f);
         ImGui.Combo("##GlobalBarTexture", ref _selectedQuickTexture, UiTextureLibrary.StyleLabels, UiTextureLibrary.StyleLabels.Length);
         ImGui.SameLine();
@@ -451,7 +451,7 @@ internal sealed class MainConfigWindow : Window
 
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextWrapped("提示：所有模块均基于游戏原生界面层绘制，直接使用游戏内置字体且不修改着色器；默认跟随游戏自带「系统 → 界面设置」拖动与缩放。命令 /felvui 可随时开关本窗口。");
+        ImGui.TextWrapped("提示：所有模块均直接渲染在游戏原生界面层，默认锚定「系统 → 界面设置」拖动与缩放，完整保留原生文字表现与鼠标交互。命令 /felvui 可随时开关本窗口。");
 
         if (c)
             _saveConfig();
