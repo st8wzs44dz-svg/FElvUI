@@ -24,7 +24,7 @@
 ## 卫月（Dalamud）自定义插件库链接
 
 ```text
-https://raw.githubusercontent.com/st8wzs44dz-svg/FElvUI/main/repo.json
+https://raw.githubusercontent.com/st8wzs44dz-svg/DalamudPlugins/main/pluginmaster.json
 ```
 
 ### 安装方式一：卫月插件库（推荐）
