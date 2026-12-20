@@ -106,6 +106,14 @@ internal sealed unsafe class ActionMetadataResolver
         return detail;
     }
 
+    public static uint ResolveStackedStatusIconId(in StatusDetail detail, ushort param)
+    {
+        if (detail.IconId == 0) return 0;
+        if (detail.MaxStacks <= 1) return detail.IconId;
+        int stacks = Math.Clamp(param & 0xFF, 1, detail.MaxStacks);
+        return detail.IconId + (uint)(stacks - 1);
+    }
+
     public static byte[] BuildStatusTooltipBytes(string name, string description, bool canDispel)
     {
         if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(description))

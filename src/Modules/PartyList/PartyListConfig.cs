@@ -170,7 +170,7 @@ public sealed class PartyListConfig
     public float StatusTimerOffsetX { get; set; } = 0f;
     public float StatusTimerOffsetY { get; set; } = 0f;
 
-    public bool ShowStatusStacks { get; set; } = true;
+    public bool ShowStatusStacks { get; set; } = false;
     public CastFontChoice StatusStackFont { get; set; } = CastFontChoice.MiedingerMed;
     public int StatusStackFontSize { get; set; } = 8;
     public Vector4 StatusStackColor { get; set; } = new(1f, 0.92f, 0.45f, 1f);

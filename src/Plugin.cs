@@ -9,6 +9,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using FElvUI.Core;
 using FElvUI.Modules.EnemyList;
+using FElvUI.Modules.NamePlates;
 using FElvUI.Modules.PartyList;
 using FElvUI.Modules.PlayerCastBar;
 using FElvUI.Modules.UnitFrames;
@@ -107,6 +108,46 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Log.Information("[FElvUI] Migrated configuration to v6 (added EnemyList).");
         }
 
+        if (_cfg.Version < 7)
+        {
+            _cfg.PartyList.ShowStatusStacks = false;
+            _cfg.Version = 7;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v7 (use native stacked status icons by default).");
+        }
+
+        if (_cfg.Version < 8)
+        {
+            _cfg.NamePlates ??= NamePlateConfig.CreateDefault();
+            var activePreset = ThemePresetCatalog.GetPreset(_cfg.Theme.ActivePreset);
+            ThemePresetCatalog.ApplyToNamePlates(_cfg.NamePlates, activePreset, _cfg.Theme.ApplyBorderThicknessOnPreset);
+            _cfg.NamePlates.DarkModeHealth = _cfg.Theme.DarkModeHealth;
+            _cfg.Version = 8;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v8 (added Native NamePlates).");
+        }
+
+        if (_cfg.Version < 9)
+        {
+            _cfg.NamePlates ??= NamePlateConfig.CreateDefault();
+            _cfg.NamePlates.FollowVanillaScale = true;
+            _cfg.NamePlates.StatusIconSize = 22f;
+            _cfg.NamePlates.StatusIconGap = 4f;
+            _cfg.Version = 9;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v9 (NamePlate scale, marker, and status timer fixes).");
+        }
+
+        if (_cfg.Version < 10)
+        {
+            _cfg.NamePlates ??= NamePlateConfig.CreateDefault();
+            _cfg.NamePlates.ShowTargetArrows = false;
+            _cfg.NamePlates.HideVanillaTargetCastBar = true;
+            _cfg.Version = 10;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v10 (hide native target castbar, remove side target bars).");
+        }
+
         if (migrated)
             PluginInterface.SavePluginConfig(_cfg);
 
@@ -194,6 +235,17 @@ public sealed unsafe class Plugin : IDalamudPlugin
         enemyListModule.Initialize(_overlayController);
         _modules.Add(enemyListModule);
 
+        var namePlateModule = new NamePlateModule(
+            _cfg.NamePlates,
+            _textureLibrary,
+            _addonHider,
+            ObjectTable,
+            _metadataResolver,
+            Log,
+            RequestSaveConfig);
+        namePlateModule.Initialize(_overlayController);
+        _modules.Add(namePlateModule);
+
         _configWindow = new MainConfigWindow(
             _cfg,
             _modules,
@@ -213,7 +265,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         Framework.Update += OnFrameworkUpdate;
 
-        Log.Information("[FElvUI] Initialized (CastBar + Player/Target/Focus UnitFrames + PartyList + EnemyList + Global Themes).");
+        Log.Information("[FElvUI] Initialized (CastBar + Player/Target/Focus UnitFrames + PartyList + EnemyList + NamePlates + Global Themes).");
     }
 
     private void OnOpenConfigUi() => _configWindow.IsOpen = true;

@@ -528,7 +528,7 @@ internal sealed class PartyListModule : IUiRedrawModule
         if (ImGui.Checkbox("显示剩余倒计时", ref tm)) { _cfg.ShowStatusTimers = tm; c = true; }
         ImGui.SameLine();
         bool stk = _cfg.ShowStatusStacks;
-        if (ImGui.Checkbox("显示层数角标", ref stk)) { _cfg.ShowStatusStacks = stk; c = true; }
+        if (ImGui.Checkbox("叠加额外层数角标 (原生图标已自带)", ref stk)) { _cfg.ShowStatusStacks = stk; c = true; }
         ImGui.SameLine();
         bool tt = _cfg.ShowStatusTooltips;
         if (ImGui.Checkbox("悬停显示原生说明 Tooltip", ref tt)) { _cfg.ShowStatusTooltips = tt; c = true; }

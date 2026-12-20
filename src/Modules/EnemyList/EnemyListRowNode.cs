@@ -602,7 +602,7 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
                 : MathF.Round(rowW + 3f * scale + i * (boxW + gap));
             float sy = MathF.Round((baseRowH - boxH) * 0.5f);
 
-            bool showBorder = isSquare || st.IsRaidMit;
+            bool showBorder = isSquare;
             slot.Border.IsVisible = showBorder;
             if (showBorder)
             {

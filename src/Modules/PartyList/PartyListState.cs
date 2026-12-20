@@ -389,14 +389,15 @@ internal sealed unsafe class PartyListState
             else if (isKeyMit) score = 500 + (255 - detail.PartyListPriority) / 4;
             else score = 255 - detail.PartyListPriority;
 
-            byte stacks = (detail.MaxStacks > 0 && statuses[i].Param > 1)
-                ? (byte)Math.Min(statuses[i].Param, (ushort)detail.MaxStacks)
+            int rawStacks = statuses[i].Param & 0xFF;
+            byte stacks = (detail.MaxStacks > 0 && rawStacks > 1)
+                ? (byte)Math.Min(rawStacks, (int)detail.MaxStacks)
                 : (byte)0;
 
             var entry = new PartyStatusEntry
             {
                 StatusId = id,
-                IconId = detail.IconId,
+                IconId = ActionMetadataResolver.ResolveStackedStatusIconId(in detail, statuses[i].Param),
                 RemainingTime = MathF.Max(0f, statuses[i].RemainingTime),
                 Stacks = stacks,
                 CanDispel = detail.CanDispel,

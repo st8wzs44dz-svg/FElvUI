@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Configuration;
 using FElvUI.Core;
 using FElvUI.Modules.EnemyList;
+using FElvUI.Modules.NamePlates;
 using FElvUI.Modules.PartyList;
 using FElvUI.Modules.PlayerCastBar;
 using FElvUI.Modules.UnitFrames;
@@ -28,7 +29,7 @@ public sealed class GlobalThemeConfig
 
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 6;
+    public int Version { get; set; } = 10;
 
     public bool Enabled { get; set; } = true;
     public bool UnlockDragging { get; set; } = false;
@@ -42,6 +43,7 @@ public sealed class Configuration : IPluginConfiguration
 
     public PartyListConfig PartyList { get; set; } = PartyListConfig.CreateDefault();
     public EnemyListConfig EnemyList { get; set; } = EnemyListConfig.CreateDefault();
+    public NamePlateConfig NamePlates { get; set; } = NamePlateConfig.CreateDefault();
 
     // Preserves forward compatibility when future redraw modules are added
     [JsonExtensionData]

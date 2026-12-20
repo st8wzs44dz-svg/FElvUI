@@ -363,6 +363,7 @@ internal sealed class MainConfigWindow : Window
             _cfg.FocusFrame.DarkModeHealth = darkMode;
             _cfg.PartyList.DarkModeHealth = darkMode;
             _cfg.EnemyList.DarkModeHealth = darkMode;
+            _cfg.NamePlates.DarkModeHealth = darkMode;
             c = true;
         }
 
@@ -439,7 +440,7 @@ internal sealed class MainConfigWindow : Window
 
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextDisabled("单独统一所有模块（咏唱条 + 三套血条 + 小队列表 + 仇恨列表）条体材质：");
+        ImGui.TextDisabled("单独统一所有模块（咏唱条 + 三套血条 + 小队列表 + 仇恨列表 + 头顶名牌）条体材质：");
         ImGui.SetNextItemWidth(260f);
         ImGui.Combo("##GlobalBarTexture", ref _selectedQuickTexture, UiTextureLibrary.StyleLabels, UiTextureLibrary.StyleLabels.Length);
         ImGui.SameLine();
@@ -466,5 +467,6 @@ internal sealed class MainConfigWindow : Window
         _cfg.FocusFrame.BarTexture = style;
         _cfg.PartyList.BarTexture = style;
         _cfg.EnemyList.BarTexture = style;
+        _cfg.NamePlates.BarTexture = style;
     }
 }

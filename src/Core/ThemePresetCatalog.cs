@@ -1,5 +1,6 @@
 using System.Numerics;
 using FElvUI.Modules.EnemyList;
+using FElvUI.Modules.NamePlates;
 using FElvUI.Modules.PartyList;
 using FElvUI.Modules.PlayerCastBar;
 using FElvUI.Modules.UnitFrames;
@@ -428,6 +429,31 @@ internal static class ThemePresetCatalog
         el.NameColor = p.NameText;
         el.HpColor = p.HpText;
         el.TextOutlineColor = p.TextOutline;
+
+        // NamePlates
+        ApplyToNamePlates(cfg.NamePlates, p, applyBorderThickness);
+    }
+
+    internal static void ApplyToNamePlates(NamePlateConfig np, ThemePresetDefinition p, bool applyBorderThickness)
+    {
+        np.BarTexture = p.BarTexture;
+        if (applyBorderThickness) np.BorderThickness = p.BorderThickness;
+        np.BackgroundColor = p.Background;
+        np.BorderColor = p.Border;
+        np.TargetBorderColor = p.SelectedStrip;
+        np.FocusBorderColor = p.Invuln;
+        np.DarkModeHealth = p.DarkModeHealth;
+        np.DarkHealthFillColor = p.DarkHealthFill;
+        np.HostileColor = p.Hostile;
+        np.DamageTrailColor = p.DamageTrail;
+        np.ThreatTopColor = p.EnmityTop;
+        np.ThreatHighColor = p.EnmitySecond;
+        np.TankLostColor = p.LowHp;
+        np.CastBarColor = p.CastNormal;
+        np.InterruptibleCastColor = p.CastInterrupted;
+        np.NameColor = p.NameText;
+        np.HpColor = p.HpText;
+        np.TextOutlineColor = p.TextOutline;
     }
 
     private static void ApplyToUnitFrame(UnitFrameConfig uf, ThemePresetDefinition p, bool applyBorderThickness)
