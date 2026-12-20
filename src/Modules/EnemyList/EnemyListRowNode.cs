@@ -1,0 +1,864 @@
+using System;
+using System.Globalization;
+using System.Numerics;
+using Dalamud.Plugin.Services;
+using FElvUI.Core;
+using FElvUI.Modules.PartyList;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel;
+using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Classes;
+using KamiToolKit.Enums;
+using KamiToolKit.Extensions;
+using KamiToolKit.Nodes;
+using KamiToolKit.Premade.Node;
+using KamiToolKit.Premade.Node.Simple;
+using KtkResNode = KamiToolKit.Nodes.ResNode;
+
+namespace FElvUI.Modules.EnemyList;
+
+/// <summary>
+/// Single native enemy enmity row node:
+/// left threat slot (with tank aggro-loss inversion alert), crisp HP bar + damage trail + focus/selected markers,
+/// dynamic expanding embedded castbar with interruptible pulse alert, up to 3 own-DoT / raid-mitigation
+/// status icons with native SeString tooltips, and native left/right click + &lt;mo&gt; hover interaction.
+/// </summary>
+internal sealed unsafe class EnemyListRowNode : KtkResNode
+{
+    private sealed class StatusSlot
+    {
+        public required BackgroundImageNode Border;
+        public required SimpleImageNode Icon;
+        public required TextNode TimerText;
+
+        public uint LoadedIconId;
+        public uint CroppedIconId;
+        public PartyStatusIconStyle LastStyle;
+        public uint LastFs;
+        public string LastTimer = string.Empty;
+        public uint ActiveStatusId;
+        public byte[]? TooltipBytes;
+        public bool LastCollision = true;
+    }
+
+    private readonly EnemyListConfig _cfg;
+    private readonly UiTextureLibrary _textures;
+    private readonly IPluginLog _log;
+
+    private readonly BackgroundImageNode _outerBorder;
+    private readonly BackgroundImageNode _enmitySlotBg;
+    private readonly TextNode            _enmityText;
+    private readonly BackgroundImageNode _enmityDivider;
+
+    private readonly BackgroundImageNode _hpBg;
+    private readonly BackgroundImageNode _damageTrail;
+    private readonly TextureImageNode    _hpFill;
+    private readonly BackgroundImageNode _selectedStrip;
+    private readonly TextNode            _nameText;
+    private readonly TextNode            _hpText;
+
+    private readonly BackgroundImageNode _castDivider;
+    private readonly BackgroundImageNode _castBg;
+    private readonly TextureImageNode    _castFill;
+    private readonly TextNode            _castNameText;
+    private readonly TextNode            _castTimeText;
+
+    private readonly StatusSlot[] _statusSlots = new StatusSlot[EnemyEntrySnapshot.MaxStatuses];
+
+    private GameObject* _currentObject;
+    private bool _isHovering;
+    private bool _rightPressed;
+    private Vector2 _rightDownPos;
+    private bool _lastRowCollision;
+    private int _hoveredStatusIndex = -1;
+    private ushort _activeTooltipAddonId;
+
+    private Texture* _boundHpTex;
+    private Texture* _boundCastTex;
+
+    private uint _lastNameFs;
+    private FontType _lastNameFt;
+    private string _lastNameStr = string.Empty;
+
+    private uint _lastHpFs;
+    private FontType _lastHpFt;
+    private string _lastHpStr = string.Empty;
+
+    private uint _lastEnmFs;
+    private string _lastEnmStr = string.Empty;
+
+    private uint _lastCastFs;
+    private string _lastCastNameStr = string.Empty;
+    private string _lastCastTimeStr = string.Empty;
+
+    public EnemyListRowNode(EnemyListConfig cfg, UiTextureLibrary textures, IPluginLog log)
+    {
+        _cfg = cfg;
+        _textures = textures;
+        _log = log;
+        IsVisible = false;
+
+        _outerBorder = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = true };
+        _outerBorder.AttachNode(this, NodePosition.AsLastChild);
+
+        _enmitySlotBg = new BackgroundImageNode { Color = cfg.ThreatTopColor, IsVisible = true };
+        _enmitySlotBg.AttachNode(this, NodePosition.AsLastChild);
+
+        _lastEnmFs = 9;
+        _enmityText = new TextNode
+        {
+            FontType = FontType.MiedingerMed,
+            FontSize = _lastEnmFs,
+            AlignmentType = AlignmentType.Center,
+            TextFlags = TextFlags.Edge,
+            TextColor = Vector4.One,
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
+            IsVisible = true,
+        };
+        _enmityText.AttachNode(this, NodePosition.AsLastChild);
+
+        _enmityDivider = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = true };
+        _enmityDivider.AttachNode(this, NodePosition.AsLastChild);
+
+        _hpBg = new BackgroundImageNode { Color = cfg.BackgroundColor, IsVisible = true };
+        _hpBg.AttachNode(this, NodePosition.AsLastChild);
+
+        _damageTrail = new BackgroundImageNode { Color = cfg.DamageTrailColor, IsVisible = false };
+        _damageTrail.AttachNode(this, NodePosition.AsLastChild);
+
+        _hpFill = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, IsVisible = false };
+        _hpFill.AttachNode(this, NodePosition.AsLastChild);
+
+        _selectedStrip = new BackgroundImageNode { Color = cfg.SelectedIndicatorColor, IsVisible = false };
+        _selectedStrip.AttachNode(this, NodePosition.AsLastChild);
+
+        _lastNameFt = EnemyListConfig.ToFontType(cfg.NameFont);
+        _lastNameFs = (uint)Math.Clamp(cfg.NameFontSize, 8, 24);
+        _nameText = new TextNode
+        {
+            FontType = _lastNameFt,
+            FontSize = _lastNameFs,
+            AlignmentType = AlignmentType.Left,
+            TextFlags = TextFlags.Edge | TextFlags.Ellipsis,
+            TextColor = cfg.NameColor,
+            TextOutlineColor = cfg.TextOutlineColor,
+            IsVisible = true,
+        };
+        _nameText.AttachNode(this, NodePosition.AsLastChild);
+
+        _lastHpFt = EnemyListConfig.ToFontType(cfg.HpFont);
+        _lastHpFs = (uint)Math.Clamp(cfg.HpFontSize, 8, 24);
+        _hpText = new TextNode
+        {
+            FontType = _lastHpFt,
+            FontSize = _lastHpFs,
+            AlignmentType = AlignmentType.Right,
+            TextFlags = TextFlags.Edge,
+            TextColor = cfg.HpColor,
+            TextOutlineColor = cfg.TextOutlineColor,
+            IsVisible = true,
+        };
+        _hpText.AttachNode(this, NodePosition.AsLastChild);
+
+        // Embedded castbar nodes
+        _castDivider = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
+        _castDivider.AttachNode(this, NodePosition.AsLastChild);
+
+        _castBg = new BackgroundImageNode { Color = cfg.BackgroundColor, IsVisible = false };
+        _castBg.AttachNode(this, NodePosition.AsLastChild);
+
+        _castFill = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, IsVisible = false };
+        _castFill.AttachNode(this, NodePosition.AsLastChild);
+
+        _lastCastFs = (uint)Math.Clamp(cfg.CastFontSize, 7, 18);
+        _castNameText = new TextNode
+        {
+            FontType = FontType.Axis,
+            FontSize = _lastCastFs,
+            AlignmentType = AlignmentType.Left,
+            TextFlags = TextFlags.Edge | TextFlags.Ellipsis,
+            TextColor = Vector4.One,
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
+            IsVisible = false,
+        };
+        _castNameText.AttachNode(this, NodePosition.AsLastChild);
+
+        _castTimeText = new TextNode
+        {
+            FontType = FontType.MiedingerMed,
+            FontSize = _lastCastFs,
+            AlignmentType = AlignmentType.Right,
+            TextFlags = TextFlags.Edge,
+            TextColor = Vector4.One,
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
+            IsVisible = false,
+        };
+        _castTimeText.AttachNode(this, NodePosition.AsLastChild);
+
+        // Status icon slots (up to 3 own DoTs / key raid mitigations)
+        for (int i = 0; i < EnemyEntrySnapshot.MaxStatuses; i++)
+        {
+            var borderNode = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
+            borderNode.AttachNode(this, NodePosition.AsLastChild);
+
+            var iconNode = new SimpleImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
+            iconNode.AttachNode(this, NodePosition.AsLastChild);
+
+            var timerNode = new TextNode
+            {
+                FontType = FontType.MiedingerMed,
+                FontSize = 9,
+                AlignmentType = AlignmentType.Center,
+                TextFlags = TextFlags.Edge,
+                TextColor = Vector4.One,
+                TextOutlineColor = new Vector4(0f, 0f, 0f, 0.98f),
+                IsVisible = false,
+            };
+            timerNode.AttachNode(this, NodePosition.AsLastChild);
+
+            int slotIndex = i;
+            iconNode.AddEvent(AtkEventType.MouseOver, (_, _, _, _, _) => OnStatusMouseOver(slotIndex));
+            iconNode.AddEvent(AtkEventType.MouseOut,  (_, _, _, _, _) => OnStatusMouseOut(slotIndex));
+            iconNode.AddEvent(AtkEventType.MouseDown, OnMouseDownEvent);
+            iconNode.AddEvent(AtkEventType.MouseUp,   OnMouseUpEvent);
+
+            _statusSlots[i] = new StatusSlot
+            {
+                Border = borderNode,
+                Icon = iconNode,
+                TimerText = timerNode,
+            };
+        }
+
+        RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        AddEvent(AtkEventType.MouseDown, OnMouseDownEvent);
+        AddEvent(AtkEventType.MouseUp, OnMouseUpEvent);
+        AddEvent(AtkEventType.MouseOver, OnMouseOverEvent);
+        AddEvent(AtkEventType.MouseOut, OnMouseOutEvent);
+    }
+
+    public bool UpdateRow(
+        EnemyEntrySnapshot e,
+        Vector2 pos,
+        float scale,
+        float pulsePhase,
+        bool disableCollision,
+        out float actualHeight)
+    {
+        bool collisionChanged = false;
+        Position = pos;
+        IsVisible = true;
+
+        _currentObject = e.ObjectPtr;
+
+        bool wantRowCol = !disableCollision && _cfg.EnableInteraction && e.ObjectPtr != null;
+        if (wantRowCol != _lastRowCollision)
+        {
+            _lastRowCollision = wantRowCol;
+            collisionChanged = true;
+            if (wantRowCol)
+                AddNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+            else
+                RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        }
+
+        EnsureTexturesBound();
+
+        float border = MathF.Round(Math.Clamp(_cfg.BorderThickness, 0f, 3f) * scale);
+        float rowW = MathF.Max(100f, MathF.Round(_cfg.RowWidth * scale));
+        float baseRowH = MathF.Max(16f, MathF.Round(_cfg.RowHeight * scale));
+        bool showCast = _cfg.ShowCastBar && e.IsCasting;
+        float castH = showCast ? MathF.Max(7f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 7f, 24f) * scale)) : 0f;
+        float castDivH = showCast ? MathF.Max(1f, border) : 0f;
+        float rowH = baseRowH + castDivH + castH;
+        actualHeight = rowH;
+        Size = new Vector2(rowW, rowH);
+
+        Vector4 threatColor = ResolveThreatColor(e);
+
+        // Border alert priority: Interruptible cast pulse > Tank lost aggro > Selected > Default
+        Vector4 borderColor = _cfg.BorderColor;
+        if (showCast && e.CastInterruptible && _cfg.InterruptibleBorderAlert)
+            borderColor = Vector4.Lerp(_cfg.InterruptibleCastColor, Vector4.One, pulsePhase * 0.45f);
+        else if (e.IsTankLostAggro && _cfg.TankLostAggroBorderAlert)
+            borderColor = _cfg.TankLostColor;
+        else if (_cfg.ShowSelectedIndicator && e.IsSelectedTarget)
+            borderColor = _cfg.SelectedIndicatorColor;
+
+        _outerBorder.Position = Vector2.Zero;
+        _outerBorder.Size = new Vector2(rowW, rowH);
+        _outerBorder.Color = borderColor;
+
+        float hpAreaH = MathF.Max(10f, baseRowH - border * 2f);
+        float barX = border;
+        float barW = MathF.Max(40f, rowW - border * 2f);
+
+        // Left enmity slot
+        if (_cfg.ShowEnmitySlot)
+        {
+            float slotW = MathF.Max(18f, MathF.Round(24f * scale));
+            _enmitySlotBg.IsVisible = true;
+            _enmitySlotBg.Position = new Vector2(border, border);
+            _enmitySlotBg.Size = new Vector2(slotW, hpAreaH);
+            _enmitySlotBg.Color = threatColor;
+
+            _enmityDivider.IsVisible = border > 0f;
+            _enmityDivider.Position = new Vector2(border + slotW, border);
+            _enmityDivider.Size = new Vector2(border, hpAreaH);
+            _enmityDivider.Color = borderColor;
+
+            if (_cfg.ShowEnmityPercent)
+            {
+                uint eFs = (uint)Math.Clamp(MathF.Round(9f * scale), 7f, 16f);
+                if (eFs != _lastEnmFs) { _lastEnmFs = eFs; _enmityText.FontSize = eFs; }
+                string eStr = e.IsTankLostAggro ? "!" : e.EnmityPct.ToString(CultureInfo.InvariantCulture);
+                _enmityText.IsVisible = true;
+                _enmityText.Position = new Vector2(border, MathF.Round(border + (hpAreaH - (eFs + 2f)) * 0.5f));
+                _enmityText.Size = new Vector2(slotW, eFs + 2f);
+                if (!string.Equals(_lastEnmStr, eStr, StringComparison.Ordinal))
+                {
+                    _lastEnmStr = eStr;
+                    _enmityText.String = eStr;
+                }
+            }
+            else
+            {
+                _enmityText.IsVisible = false;
+            }
+
+            barX = border + slotW + border;
+            barW = MathF.Max(40f, rowW - slotW - border * 3f);
+        }
+        else
+        {
+            _enmitySlotBg.IsVisible = false;
+            _enmityDivider.IsVisible = false;
+            _enmityText.IsVisible = false;
+        }
+
+        // HP bar + damage trail
+        _hpBg.Position = new Vector2(barX, border);
+        _hpBg.Size = new Vector2(barW, hpAreaH);
+        _hpBg.Color = _cfg.BackgroundColor;
+
+        bool showTrail = _cfg.ShowDamageTrail && e.TrailPct > e.HpPct + 0.004f;
+        _damageTrail.IsVisible = showTrail;
+        if (showTrail)
+        {
+            _damageTrail.Position = new Vector2(barX, border);
+            _damageTrail.Size = new Vector2(MathF.Round(barW * Math.Clamp(e.TrailPct, 0f, 1f)), hpAreaH);
+            _damageTrail.Color = _cfg.DamageTrailColor;
+        }
+
+        Vector4 fillColor = _cfg.DarkModeHealth
+            ? _cfg.DarkHealthFillColor
+            : (_cfg.BarColorMode == EnemyBarColorMode.ThreatColor ? threatColor : _cfg.HostileColor);
+
+        float hpW = MathF.Round(barW * Math.Clamp(e.HpPct, 0f, 1f));
+        _hpFill.IsVisible = hpW >= 1f;
+        _hpFill.Position = new Vector2(barX, border);
+        _hpFill.Size = new Vector2(hpW, hpAreaH);
+        _hpFill.Color = fillColor;
+
+        if (_cfg.ShowSelectedIndicator && e.IsSelectedTarget)
+        {
+            float sw = MathF.Max(2f, MathF.Round(2f * scale));
+            _selectedStrip.IsVisible = true;
+            _selectedStrip.Position = new Vector2(barX, border);
+            _selectedStrip.Size = new Vector2(sw, hpAreaH);
+            _selectedStrip.Color = _cfg.SelectedIndicatorColor;
+        }
+        else
+        {
+            _selectedStrip.IsVisible = false;
+        }
+
+        // Name & HP text
+        float padX = MathF.Round(5f * scale);
+        uint nFs = (uint)Math.Clamp(MathF.Round(_cfg.NameFontSize * scale), 8f, 24f);
+        uint hFs = (uint)Math.Clamp(MathF.Round(_cfg.HpFontSize * scale), 8f, 24f);
+        FontType nFt = EnemyListConfig.ToFontType(_cfg.NameFont);
+        FontType hFt = EnemyListConfig.ToFontType(_cfg.HpFont);
+
+        if (nFt != _lastNameFt) { _lastNameFt = nFt; _nameText.FontType = nFt; }
+        if (nFs != _lastNameFs) { _lastNameFs = nFs; _nameText.FontSize = nFs; }
+        if (hFt != _lastHpFt) { _lastHpFt = hFt; _hpText.FontType = hFt; }
+        if (hFs != _lastHpFs) { _lastHpFs = hFs; _hpText.FontSize = hFs; }
+
+        string rawName = _cfg.MaxNameChars > 0 && e.Name.Length > _cfg.MaxNameChars
+            ? e.Name[.._cfg.MaxNameChars]
+            : e.Name;
+        string dispName = (_cfg.ShowFocusTag && e.IsFocusTarget) ? $"[F] {rawName}" : rawName;
+
+        string hpStr = FormatHpText(e);
+        bool showHp = !string.IsNullOrEmpty(hpStr);
+        float hpBoxW = showHp ? MathF.Min(barW * 0.48f, MathF.Round(72f * scale)) : 0f;
+        float nameBoxW = MathF.Max(24f, barW - padX * 2f - (showHp ? hpBoxW + 2f : 0f));
+        float textBoxH = MathF.Max(hpAreaH, MathF.Max(nFs, hFs) + 4f);
+        float textY = MathF.Round(border + (hpAreaH - textBoxH) * 0.5f);
+
+        Vector4 nameCol = (_cfg.ShowFocusTag && e.IsFocusTarget)
+            ? _cfg.FocusTagColor
+            : (_cfg.DarkModeHealth
+                ? JobPalette.LiftForDarkBackground(_cfg.BarColorMode == EnemyBarColorMode.ThreatColor ? threatColor : _cfg.HostileColor, 0.24f)
+                : _cfg.NameColor);
+
+        _nameText.IsVisible = true;
+        _nameText.TextColor = nameCol;
+        _nameText.TextOutlineColor = _cfg.TextOutlineColor;
+        _nameText.Position = new Vector2(barX + padX, textY);
+        _nameText.Size = new Vector2(nameBoxW, textBoxH);
+        if (!string.Equals(_lastNameStr, dispName, StringComparison.Ordinal))
+        {
+            _lastNameStr = dispName;
+            _nameText.String = dispName;
+        }
+
+        if (showHp)
+        {
+            _hpText.IsVisible = true;
+            _hpText.TextColor = _cfg.HpColor;
+            _hpText.TextOutlineColor = _cfg.TextOutlineColor;
+            _hpText.Position = new Vector2(barX + barW - hpBoxW - padX, textY);
+            _hpText.Size = new Vector2(hpBoxW, textBoxH);
+            if (!string.Equals(_lastHpStr, hpStr, StringComparison.Ordinal))
+            {
+                _lastHpStr = hpStr;
+                _hpText.String = hpStr;
+            }
+        }
+        else
+        {
+            _hpText.IsVisible = false;
+        }
+
+        // Embedded castbar
+        if (showCast)
+        {
+            float inW = MathF.Max(40f, rowW - border * 2f);
+            float divY = baseRowH - border;
+            float castY = divY + castDivH;
+
+            _castDivider.IsVisible = true;
+            _castDivider.Position = new Vector2(border, divY);
+            _castDivider.Size = new Vector2(inW, castDivH);
+            _castDivider.Color = borderColor;
+
+            _castBg.IsVisible = true;
+            _castBg.Position = new Vector2(border, castY);
+            _castBg.Size = new Vector2(inW, castH);
+            _castBg.Color = _cfg.BackgroundColor;
+
+            Vector4 castCol = e.CastInterruptible
+                ? Vector4.Lerp(_cfg.InterruptibleCastColor, Vector4.One, pulsePhase * 0.25f)
+                : _cfg.CastBarColor;
+
+            float cw = MathF.Round(inW * Math.Clamp(e.CastProgress, 0f, 1f));
+            _castFill.IsVisible = cw >= 1f;
+            _castFill.Position = new Vector2(border, castY);
+            _castFill.Size = new Vector2(cw, castH);
+            _castFill.Color = castCol;
+
+            uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastFontSize * scale), 7f, 18f);
+            if (cFs != _lastCastFs)
+            {
+                _lastCastFs = cFs;
+                _castNameText.FontSize = cFs;
+                _castTimeText.FontSize = cFs;
+            }
+
+            float cTextH = MathF.Max(castH, cFs + 2f);
+            float cTextY = MathF.Round(castY + (castH - cTextH) * 0.5f);
+            float cTimeW = MathF.Round(30f * scale);
+            float cNameW = MathF.Max(20f, inW - cTimeW - MathF.Round(8f * scale));
+
+            string cName = e.CastInterruptible ? $"! {e.CastName}" : e.CastName;
+            _castNameText.IsVisible = true;
+            _castNameText.Position = new Vector2(border + MathF.Round(4f * scale), cTextY);
+            _castNameText.Size = new Vector2(cNameW, cTextH);
+            if (!string.Equals(_lastCastNameStr, cName, StringComparison.Ordinal))
+            {
+                _lastCastNameStr = cName;
+                _castNameText.String = cName;
+            }
+
+            string cTime = e.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture);
+            _castTimeText.IsVisible = true;
+            _castTimeText.Position = new Vector2(border + inW - cTimeW - MathF.Round(4f * scale), cTextY);
+            _castTimeText.Size = new Vector2(cTimeW, cTextH);
+            if (!string.Equals(_lastCastTimeStr, cTime, StringComparison.Ordinal))
+            {
+                _lastCastTimeStr = cTime;
+                _castTimeText.String = cTime;
+            }
+        }
+        else
+        {
+            _castDivider.IsVisible = false;
+            _castBg.IsVisible = false;
+            _castFill.IsVisible = false;
+            _castNameText.IsVisible = false;
+            _castTimeText.IsVisible = false;
+        }
+
+        // Status icons (own DoTs & key raid mitigations)
+        collisionChanged |= UpdateStatusIcons(e, rowW, baseRowH, scale, disableCollision);
+        return collisionChanged;
+    }
+
+    private Vector4 ResolveThreatColor(EnemyEntrySnapshot e)
+    {
+        if (e.IsTankRole && _cfg.InvertEnmityForTank)
+            return e.EnmityPct >= 100 ? _cfg.TankSecureColor : _cfg.TankLostColor;
+
+        if (e.EnmityPct >= 100) return _cfg.ThreatTopColor;
+        if (e.EnmityPct >= 75) return _cfg.ThreatHighColor;
+        if (e.EnmityPct >= 50) return _cfg.ThreatMidColor;
+        return _cfg.ThreatLowColor;
+    }
+
+    private bool UpdateStatusIcons(
+        EnemyEntrySnapshot e,
+        float rowW,
+        float baseRowH,
+        float scale,
+        bool disableCollision)
+    {
+        bool collisionChanged = false;
+        float iconH = MathF.Max(14f, MathF.Round(_cfg.StatusIconSize * scale));
+        float gap = MathF.Round(Math.Clamp(_cfg.StatusIconGap, 0f, 8f) * scale);
+        float ib = MathF.Max(1f, MathF.Round(scale));
+        int showCount = _cfg.ShowStatusIcons ? Math.Min(e.StatusCount, EnemyEntrySnapshot.MaxStatuses) : 0;
+
+        bool wantIconCol = !disableCollision && _cfg.ShowStatusTooltips;
+        bool isSquare = _cfg.StatusIconStyle == PartyStatusIconStyle.ElvSquareZoomCrop;
+
+        for (int i = 0; i < EnemyEntrySnapshot.MaxStatuses; i++)
+        {
+            var slot = _statusSlots[i];
+            if (wantIconCol != slot.LastCollision)
+            {
+                slot.LastCollision = wantIconCol;
+                collisionChanged = true;
+                if (wantIconCol)
+                    slot.Icon.AddNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+                else
+                    slot.Icon.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+            }
+
+            if (i >= showCount)
+            {
+                if (_hoveredStatusIndex == i) HideStatusTooltip();
+                slot.Border.IsVisible = false;
+                slot.Icon.IsVisible = false;
+                slot.TimerText.IsVisible = false;
+                slot.ActiveStatusId = 0;
+                slot.TooltipBytes = null;
+                continue;
+            }
+
+            ref var st = ref e.Statuses[i];
+            if (slot.LoadedIconId != st.IconId)
+            {
+                slot.LoadedIconId = st.IconId;
+                slot.CroppedIconId = 0;
+                slot.Icon.LoadIcon(st.IconId);
+            }
+
+            var actual = slot.Icon.ActualTextureSize;
+            float iconW;
+            if (isSquare)
+            {
+                iconW = iconH;
+                if ((slot.CroppedIconId != st.IconId || slot.LastStyle != _cfg.StatusIconStyle) && actual.X >= 8f && actual.Y >= 8f)
+                {
+                    float side = MathF.Max(1f, MathF.Round(MathF.Min(actual.X, actual.Y) * 0.88f));
+                    slot.Icon.TextureCoordinates = new Vector2(MathF.Round((actual.X - side) * 0.5f), MathF.Round((actual.Y - side) * 0.5f));
+                    slot.Icon.TextureSize = new Vector2(side, side);
+                    slot.CroppedIconId = st.IconId;
+                    slot.LastStyle = _cfg.StatusIconStyle;
+                }
+            }
+            else
+            {
+                float aspect = (actual.X >= 8f && actual.Y >= 8f) ? Math.Clamp(actual.X / actual.Y, 0.55f, 1.25f) : 0.75f;
+                iconW = MathF.Max(10f, MathF.Round(iconH * aspect));
+                if ((slot.CroppedIconId != st.IconId || slot.LastStyle != _cfg.StatusIconStyle) && actual.X >= 8f && actual.Y >= 8f)
+                {
+                    slot.Icon.TextureCoordinates = Vector2.Zero;
+                    slot.Icon.TextureSize = actual;
+                    slot.CroppedIconId = st.IconId;
+                    slot.LastStyle = _cfg.StatusIconStyle;
+                }
+            }
+
+            float boxW = iconW + ib * 2f;
+            float boxH = iconH + ib * 2f;
+            float sx = _cfg.StatusPosition == EnemyStatusPosition.LeftOfBar
+                ? MathF.Round(-(i + 1) * (boxW + gap) - 2f * scale)
+                : MathF.Round(rowW + 3f * scale + i * (boxW + gap));
+            float sy = MathF.Round((baseRowH - boxH) * 0.5f);
+
+            bool showBorder = isSquare || st.IsRaidMit;
+            slot.Border.IsVisible = showBorder;
+            if (showBorder)
+            {
+                slot.Border.Position = new Vector2(sx, sy);
+                slot.Border.Size = new Vector2(boxW, boxH);
+                slot.Border.Color = st.IsRaidMit ? new Vector4(0.35f, 0.80f, 1.0f, 0.95f) : _cfg.BorderColor;
+            }
+
+            slot.Icon.IsVisible = true;
+            slot.Icon.Position = new Vector2(sx + ib, sy + ib);
+            slot.Icon.Size = new Vector2(iconW, iconH);
+
+            bool changedTooltip = slot.ActiveStatusId != st.StatusId || !ReferenceEquals(slot.TooltipBytes, st.TooltipBytes);
+            slot.ActiveStatusId = st.StatusId;
+            slot.TooltipBytes = st.TooltipBytes;
+            if (_hoveredStatusIndex == i)
+            {
+                if (!wantIconCol || slot.TooltipBytes == null || slot.TooltipBytes.Length <= 1)
+                    HideStatusTooltip();
+                else if (changedTooltip)
+                    ShowStatusTooltip(slot);
+            }
+
+            if (_cfg.ShowStatusTimers && st.RemainingTime > 0.05f && st.RemainingTime < 3600f)
+            {
+                uint tFs = (uint)Math.Clamp(MathF.Round(9f * scale), 7f, 16f);
+                if (tFs != slot.LastFs) { slot.LastFs = tFs; slot.TimerText.FontSize = tFs; }
+                string tStr = FormatRemaining(st.RemainingTime);
+                float timerW = MathF.Max(boxW + MathF.Round(6f * scale), tFs * 2.6f);
+                slot.TimerText.IsVisible = true;
+                slot.TimerText.Position = new Vector2(MathF.Round(sx + (boxW - timerW) * 0.5f), MathF.Round(sy + boxH - tFs - 1f));
+                slot.TimerText.Size = new Vector2(timerW, tFs + 2f);
+                if (!string.Equals(slot.LastTimer, tStr, StringComparison.Ordinal))
+                {
+                    slot.LastTimer = tStr;
+                    slot.TimerText.String = tStr;
+                }
+            }
+            else
+            {
+                slot.TimerText.IsVisible = false;
+            }
+        }
+
+        return collisionChanged;
+    }
+
+    public int CountStatusIconsInCollisionList(AtkUnitBase* addon)
+    {
+        if (addon == null || addon->CollisionNodeList == null || addon->CollisionNodeListCount == 0)
+            return 0;
+
+        int matched = 0;
+        uint count = addon->CollisionNodeListCount;
+        var list = addon->CollisionNodeList;
+        for (int i = 0; i < EnemyEntrySnapshot.MaxStatuses; i++)
+        {
+            AtkResNode* iconRes = _statusSlots[i].Icon;
+            if (iconRes == null) continue;
+            for (uint j = 0; j < count; j++)
+            {
+                if (list[j] == iconRes)
+                {
+                    matched++;
+                    break;
+                }
+            }
+        }
+        return matched;
+    }
+
+    private string FormatHpText(EnemyEntrySnapshot e)
+    {
+        if (_cfg.HpTextMode == EnemyHpTextMode.Hidden || e.MaxHp <= 1)
+            return string.Empty;
+
+        int pct = (int)MathF.Round(e.HpPct * 100f);
+        return _cfg.HpTextMode switch
+        {
+            EnemyHpTextMode.AbbreviatedAndPercent => $"{Abbreviate(e.Hp)} | {pct}%",
+            EnemyHpTextMode.CurrentOnly => Abbreviate(e.Hp),
+            _ => $"{pct}%",
+        };
+    }
+
+    private static string Abbreviate(uint val)
+    {
+        if (val >= 1_000_000u) return (val / 1_000_000f).ToString("0.0", CultureInfo.InvariantCulture) + "M";
+        if (val >= 1_000u) return (val / 1_000f).ToString("0.0", CultureInfo.InvariantCulture) + "K";
+        return val.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatRemaining(float sec)
+    {
+        if (sec >= 60f) return $"{(int)MathF.Floor(sec / 60f)}m";
+        if (sec < 10f) return sec.ToString("0.0", CultureInfo.InvariantCulture);
+        return ((int)MathF.Ceiling(sec)).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void EnsureTexturesBound()
+    {
+        Texture* desired = _textures.GetBarTexture(_cfg.BarTexture);
+        if (desired == null) return;
+
+        if (desired != _boundHpTex)
+        {
+            _hpFill.SetTexture(desired);
+            _hpFill.FitTexture = true;
+            _hpFill.WrapMode = WrapMode.Stretch;
+            _boundHpTex = desired;
+        }
+
+        if (desired != _boundCastTex)
+        {
+            _castFill.SetTexture(desired);
+            _castFill.FitTexture = true;
+            _castFill.WrapMode = WrapMode.Stretch;
+            _boundCastTex = desired;
+        }
+    }
+
+    public void HideRow()
+    {
+        if (_hoveredStatusIndex >= 0) HideStatusTooltip();
+        if (_isHovering) ClearMouseOver();
+        _currentObject = null;
+        IsVisible = false;
+    }
+
+    private void OnStatusMouseOver(int index)
+    {
+        if ((uint)index >= EnemyEntrySnapshot.MaxStatuses) return;
+        _hoveredStatusIndex = index;
+
+        if (_cfg.EnableMouseOverTarget && _currentObject != null)
+        {
+            var ts = TargetSystem.Instance();
+            if (ts != null) ts->MouseOverTarget = _currentObject;
+        }
+
+        if (_cfg.ShowStatusTooltips)
+            ShowStatusTooltip(_statusSlots[index]);
+    }
+
+    private void OnStatusMouseOut(int index)
+    {
+        if (_hoveredStatusIndex == index)
+            HideStatusTooltip();
+        if (!_isHovering)
+            ClearMouseOver();
+    }
+
+    private void ShowStatusTooltip(StatusSlot slot)
+    {
+        if (slot.TooltipBytes == null || slot.TooltipBytes.Length <= 1) return;
+        AtkResNode* iconRes = slot.Icon;
+        if (iconRes == null) return;
+
+        var mgr = RaptureAtkUnitManager.Instance();
+        var addon = mgr != null ? mgr->GetAddonByNode(iconRes) : null;
+        if (addon == null) return;
+
+        var stage = AtkStage.Instance();
+        if (stage == null) return;
+
+        _activeTooltipAddonId = addon->Id;
+        stage->TooltipManager.ShowTooltip(addon->Id, iconRes, slot.TooltipBytes);
+    }
+
+    private void HideStatusTooltip()
+    {
+        if (_activeTooltipAddonId != 0)
+        {
+            var stage = AtkStage.Instance();
+            if (stage != null)
+                stage->TooltipManager.HideTooltip(_activeTooltipAddonId, false);
+            _activeTooltipAddonId = 0;
+        }
+        _hoveredStatusIndex = -1;
+    }
+
+    private void OnMouseDownEvent(AtkEventListener* thisPtr, AtkEventType eventType, int eventParam, AtkEvent* atkEvent, AtkEventData* atkEventData)
+    {
+        if (!_lastRowCollision || !_cfg.EnableInteraction || atkEventData == null) return;
+        ref var data = ref *atkEventData;
+        if (data.IsLeftClick)
+        {
+            TargetObject(_currentObject);
+        }
+        else if (data.IsRightClick)
+        {
+            _rightPressed = true;
+            _rightDownPos = data.MousePosition;
+        }
+    }
+
+    private void OnMouseUpEvent(AtkEventListener* thisPtr, AtkEventType eventType, int eventParam, AtkEvent* atkEvent, AtkEventData* atkEventData)
+    {
+        if (!_rightPressed) return;
+        _rightPressed = false;
+        if (!_lastRowCollision || !_cfg.EnableNativeContextMenu || atkEventData == null) return;
+        ref var data = ref *atkEventData;
+        if (Vector2.Distance(data.MousePosition, _rightDownPos) > 6f) return;
+
+        var obj = _currentObject;
+        if (obj == null) return;
+        try
+        {
+            var hud = AgentHUD.Instance();
+            if (hud != null) hud->OpenContextMenuFromTarget(obj);
+        }
+        catch (Exception ex)
+        {
+            _log.Warning($"[FElvUI] Enemy row context menu warning: {ex.Message}");
+        }
+    }
+
+    private void OnMouseOverEvent(AtkEventListener* thisPtr, AtkEventType eventType, int eventParam, AtkEvent* atkEvent, AtkEventData* atkEventData)
+    {
+        _isHovering = true;
+        if (!_cfg.EnableMouseOverTarget || _currentObject == null) return;
+        var ts = TargetSystem.Instance();
+        if (ts != null) ts->MouseOverTarget = _currentObject;
+    }
+
+    private void OnMouseOutEvent(AtkEventListener* thisPtr, AtkEventType eventType, int eventParam, AtkEvent* atkEvent, AtkEventData* atkEventData)
+    {
+        ClearMouseOver();
+    }
+
+    private void ClearMouseOver()
+    {
+        _isHovering = false;
+        var ts = TargetSystem.Instance();
+        if (ts != null && _currentObject != null && ts->MouseOverTarget == _currentObject)
+            ts->MouseOverTarget = null;
+    }
+
+    private void TargetObject(GameObject* obj)
+    {
+        if (obj == null) return;
+        try
+        {
+            var ts = TargetSystem.Instance();
+            if (ts != null) ts->SetHardTarget(obj, false, false, 0);
+        }
+        catch (Exception ex)
+        {
+            _log.Warning($"[FElvUI] Enemy row SetHardTarget warning: {ex.Message}");
+        }
+    }
+
+    protected override void Dispose(bool disposing, bool isNativeDestructor)
+    {
+        HideStatusTooltip();
+        ClearMouseOver();
+        base.Dispose(disposing, isNativeDestructor);
+    }
+}
