@@ -32,6 +32,7 @@ internal sealed class UnitFrameModule : IUiRedrawModule
     public string Id { get; }
     public string DisplayName { get; }
     public string Category => "血条与框体";
+    public OverlayNode? RootOverlayNode => _node;
 
     public bool IsEnabled
     {

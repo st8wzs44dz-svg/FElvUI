@@ -70,6 +70,21 @@ public enum PartyHpTextMode
     Hidden = 3,               // 隐藏血量文字
 }
 
+public enum PartyCastBarStyle
+{
+    ReplaceMpBarBottom = 0, // 复用底槽（有读条时覆盖蓝条位，默认）
+    OutsideRight = 1,       // 血条右侧外置独立条
+    OutsideLeft = 2,        // 血条左侧外置独立条
+    MinimalOverlay = 3,     // 极简底条 + 名字位临时切换
+}
+
+public enum PartyCastBarFilterMode
+{
+    All = 0,             // 全部读条（默认）
+    HealRaiseLbOnly = 1, // 仅治疗 / 护盾 / 复活 / 极限技
+    RaiseAndLbOnly = 2,  // 仅复活与极限技
+}
+
 public sealed class PartyListConfig
 {
     // General & Placement
@@ -138,6 +153,23 @@ public sealed class PartyListConfig
     public PartyMpBarMode MpBarMode { get; set; } = PartyMpBarMode.HealersAndMpJobsOnly;
     public float MpBarHeight { get; set; } = 3f;
     public Vector4 MpColor { get; set; } = JobPalette.MpColor;
+
+    // Teammate Castbar (default shares bottom MP slot and covers MP bar whenever casting)
+    public bool ShowCastBar { get; set; } = true;
+    public PartyCastBarStyle CastBarStyle { get; set; } = PartyCastBarStyle.ReplaceMpBarBottom;
+    public PartyCastBarFilterMode CastBarFilter { get; set; } = PartyCastBarFilterMode.All;
+    public bool CastBarSkipSelf { get; set; } = true;
+    public bool CastBarShowRaiseTarget { get; set; } = true;
+    public bool CastBarShowIcon { get; set; } = true;
+    public bool CastBarShowTime { get; set; } = true;
+    public float CastBarHeight { get; set; } = 11f;
+    public float CastBarOutsideWidth { get; set; } = 118f;
+    public float CastBarOutsideGap { get; set; } = 4f;
+    public int CastBarFontSize { get; set; } = 9;
+    public Vector4 CastBarNormalColor { get; set; } = new(0.290f, 0.561f, 0.906f, 1.0f);
+    public Vector4 CastBarHealColor { get; set; } = new(0.220f, 0.780f, 0.620f, 1.0f);
+    public Vector4 CastBarRaiseColor { get; set; } = new(0.160f, 0.860f, 0.520f, 1.0f);
+    public Vector4 CastBarLimitBreakColor { get; set; } = new(0.980f, 0.780f, 0.220f, 1.0f);
 
     // Alerts (Low HP / Invuln / Walking Dead / Dispellable)
     public bool EnableLowHpAlert { get; set; } = true;

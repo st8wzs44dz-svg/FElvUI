@@ -148,6 +148,20 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Log.Information("[FElvUI] Migrated configuration to v10 (hide native target castbar, remove side target bars).");
         }
 
+        if (_cfg.Version < 11)
+        {
+            var activePreset = ThemePresetCatalog.GetPreset(_cfg.Theme.ActivePreset);
+            _cfg.PartyList.ShowCastBar = true;
+            _cfg.PartyList.CastBarStyle = PartyCastBarStyle.ReplaceMpBarBottom;
+            _cfg.PartyList.CastBarFilter = PartyCastBarFilterMode.All;
+            _cfg.PartyList.CastBarSkipSelf = true;
+            _cfg.PartyList.CastBarNormalColor = activePreset.CastNormal;
+            _cfg.PartyList.CastBarRaiseColor = activePreset.CastCompleted;
+            _cfg.Version = 11;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v11 (added PartyList castbars sharing bottom MP slot).");
+        }
+
         if (migrated)
             PluginInterface.SavePluginConfig(_cfg);
 
@@ -379,7 +393,19 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         _windowSystem.RemoveAllWindows();
 
-        // Strict reverse teardown: modules -> overlayController -> addonHider -> textureLibrary -> KamiToolKit
+        // Strict reverse teardown:
+        // 1) Synchronously unbind procedural KernelTexture* & detach owned OverlayNodes from KTK_Overlay_*
+        var trackedNodes = new HashSet<nint>();
+        try
+        {
+            SafeNodeTeardown.PrepareModulesForDispose(_modules, _textureLibrary, trackedNodes, Log);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"[FElvUI] Pre-dispose node cleanup warning: {ex.Message}");
+        }
+
+        // 2) Dispose modules -> overlayController -> addonHider -> textureLibrary -> KamiToolKit
         foreach (var module in _modules)
         {
             try { module.Dispose(); }
@@ -392,13 +418,15 @@ public sealed unsafe class Plugin : IDalamudPlugin
         _textureLibrary.Dispose();
         KamiToolKitLibrary.Dispose();
 
+        // 3) Restore shared KTK_Overlay VirtualTables & sanitize any surviving tracked nodes
         try
         {
             SanitizeSharedOverlayVirtualTables();
+            SafeNodeTeardown.SanitizeSurvivingOverlayNodes(trackedNodes, Log);
         }
         catch (Exception ex)
         {
-            Log.Warning($"[FElvUI] Failed to sanitize shared overlay VirtualTables: {ex.Message}");
+            Log.Warning($"[FElvUI] Failed to sanitize shared overlay VirtualTables/nodes: {ex.Message}");
         }
 
         Log.Information("[FElvUI] Disposed cleanly.");
@@ -421,12 +449,15 @@ public sealed unsafe class Plugin : IDalamudPlugin
         int restored = 0;
         foreach (var name in overlayNames)
         {
-            var addon = mgr->GetAddonByName(name, 1);
-            if (addon != null && addon->VirtualTable != nativeVtable)
+            for (int index = 1; index <= 2; index++)
             {
-                // Restore native VTable without freeing the old heap copy (may belong to another plugin's KamiToolKit instance).
-                addon->VirtualTable = nativeVtable;
-                restored++;
+                var addon = mgr->GetAddonByName(name, index);
+                if (addon != null && addon->VirtualTable != nativeVtable)
+                {
+                    // Restore native VTable without freeing the old heap copy (may belong to another plugin's KamiToolKit instance).
+                    addon->VirtualTable = nativeVtable;
+                    restored++;
+                }
             }
         }
 

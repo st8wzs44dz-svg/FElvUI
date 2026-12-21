@@ -11,7 +11,18 @@ using StatusSheet = Lumina.Excel.Sheets.Status;
 
 namespace FElvUI.Core;
 
-internal readonly record struct ActionMetadata(string Name, uint IconId);
+internal enum PartyCastKind
+{
+    Normal = 0,
+    HealOrSupport = 1,
+    Raise = 2,
+    LimitBreak = 3,
+}
+
+internal readonly record struct ActionMetadata(
+    string Name,
+    uint IconId,
+    PartyCastKind CastKind = PartyCastKind.Normal);
 
 internal readonly record struct StatusDetail(
     string Name,
@@ -145,7 +156,7 @@ internal sealed unsafe class ActionMetadataResolver
             case ActionType.Action:
             case ActionType.PvPAction:
                 if (_actionSheet != null && _actionSheet.TryGetRow(actionId, out var act))
-                    return new ActionMetadata(act.Name.ExtractText(), act.Icon);
+                    return new ActionMetadata(act.Name.ExtractText(), act.Icon, ClassifyAction(actionId, act));
                 break;
 
             case ActionType.Item:
@@ -191,10 +202,24 @@ internal sealed unsafe class ActionMetadataResolver
         {
             string n = fallbackAct.Name.ExtractText();
             if (!string.IsNullOrEmpty(n))
-                return new ActionMetadata(n, fallbackAct.Icon);
+                return new ActionMetadata(n, fallbackAct.Icon, ClassifyAction(actionId, fallbackAct));
         }
 
         return new ActionMetadata(string.Empty, 0);
+    }
+
+    private static PartyCastKind ClassifyAction(uint actionId, in ActionSheet act)
+    {
+        if (act.ActionCategory.RowId == 9)
+            return PartyCastKind.LimitBreak;
+
+        if (act.DeadTargetBehaviour == 1 || actionId is 125 or 173 or 3603 or 7523 or 24287 or 18317)
+            return PartyCastKind.Raise;
+
+        if (!act.CanTargetHostile && (act.CanTargetParty || act.CanTargetSelf || act.CanTargetAlly))
+            return PartyCastKind.HealOrSupport;
+
+        return PartyCastKind.Normal;
     }
 
     public static string TryReadVanillaCastBarName()

@@ -72,6 +72,13 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
     private readonly BackgroundImageNode _mpDivider;
     private readonly BackgroundImageNode _mpBg;
     private readonly TextureImageNode    _mpFill;
+    private readonly BackgroundImageNode _castOuterBorder;
+    private readonly BackgroundImageNode _castDivider;
+    private readonly BackgroundImageNode _castBg;
+    private readonly TextureImageNode    _castFill;
+    private readonly SimpleImageNode     _castIcon;
+    private readonly TextNode            _castNameText;
+    private readonly TextNode            _castTimeText;
     private readonly TextNode            _nameText;
     private readonly TextNode            _hpText;
 
@@ -89,6 +96,8 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
     private Texture* _boundHpTex;
     private Texture* _boundMpTex;
+    private Texture* _boundCastTex;
+    private uint _loadedCastIconId;
     private uint _loadedJobIconId;
     private uint _croppedJobIconId;
     private float _lastJobCrop = -1f;
@@ -103,6 +112,10 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
     private uint _lastEnmFs;
     private string _lastEnmStr = string.Empty;
+
+    private uint _lastCastFs;
+    private string _lastCastNameStr = string.Empty;
+    private string _lastCastTimeStr = string.Empty;
 
     public PartyListRowNode(
         PartyListConfig cfg,
@@ -170,6 +183,54 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
         _mpFill = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, IsVisible = false };
         _mpFill.AttachNode(this, NodePosition.AsLastChild);
+
+        // Collision-free teammate castbar nodes (shares bottom MP slot by default)
+        _castOuterBorder = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
+        _castOuterBorder.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _castOuterBorder.AttachNode(this, NodePosition.AsLastChild);
+
+        _castDivider = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
+        _castDivider.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _castDivider.AttachNode(this, NodePosition.AsLastChild);
+
+        _castBg = new BackgroundImageNode { Color = cfg.BackgroundColor, IsVisible = false };
+        _castBg.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _castBg.AttachNode(this, NodePosition.AsLastChild);
+
+        _castFill = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, IsVisible = false };
+        _castFill.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _castFill.AttachNode(this, NodePosition.AsLastChild);
+
+        _castIcon = new SimpleImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
+        _castIcon.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _castIcon.AttachNode(this, NodePosition.AsLastChild);
+
+        _lastCastFs = (uint)Math.Clamp(cfg.CastBarFontSize, 7, 16);
+        _castNameText = new TextNode
+        {
+            FontType = FontType.Axis,
+            FontSize = _lastCastFs,
+            AlignmentType = AlignmentType.Left,
+            TextFlags = TextFlags.Edge | TextFlags.Ellipsis,
+            TextColor = Vector4.One,
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
+            IsVisible = false,
+        };
+        _castNameText.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _castNameText.AttachNode(this, NodePosition.AsLastChild);
+
+        _castTimeText = new TextNode
+        {
+            FontType = FontType.MiedingerMed,
+            FontSize = _lastCastFs,
+            AlignmentType = AlignmentType.Right,
+            TextFlags = TextFlags.Edge,
+            TextColor = Vector4.One,
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
+            IsVisible = false,
+        };
+        _castTimeText.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _castTimeText.AttachNode(this, NodePosition.AsLastChild);
 
         _selectedStrip = new BackgroundImageNode { Color = cfg.SelectedIndicatorColor, IsVisible = false };
         _selectedStrip.AttachNode(this, NodePosition.AsLastChild);
@@ -418,10 +479,31 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             _enmityBarFill.IsVisible = false;
         }
 
-        // HP bar + slim MP bar
-        float mpH = m.ShowMp ? MathF.Max(2f, MathF.Round(Math.Clamp(_cfg.MpBarHeight, 2f, 8f) * scale)) : 0f;
-        float mpDivH = m.ShowMp ? MathF.Max(1f, border) : 0f;
-        float hpH = MathF.Max(8f, innerH - mpH - mpDivH);
+        // HP bar + slim MP bar / shared bottom castbar (zero row height jumping)
+        bool showCast = _cfg.ShowCastBar && m.IsCasting;
+        bool replaceMpSlot = showCast && _cfg.CastBarStyle == PartyCastBarStyle.ReplaceMpBarBottom;
+        bool minimalOverlay = showCast && _cfg.CastBarStyle == PartyCastBarStyle.MinimalOverlay;
+        bool outsideCast = showCast && (_cfg.CastBarStyle == PartyCastBarStyle.OutsideLeft || _cfg.CastBarStyle == PartyCastBarStyle.OutsideRight);
+
+        float bottomH;
+        float bottomDivH;
+        if (replaceMpSlot)
+        {
+            bottomDivH = MathF.Max(1f, border);
+            float desiredCastH = MathF.Max(8f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 6f, 18f) * scale));
+            bottomH = MathF.Min(desiredCastH, MathF.Max(8f, MathF.Floor((innerH - bottomDivH) * 0.48f)));
+        }
+        else if (minimalOverlay)
+        {
+            bottomDivH = MathF.Max(1f, border);
+            bottomH = MathF.Max(3f, MathF.Round(Math.Clamp(_cfg.MpBarHeight + 1f, 3f, 6f) * scale));
+        }
+        else
+        {
+            bottomH = m.ShowMp ? MathF.Max(2f, MathF.Round(Math.Clamp(_cfg.MpBarHeight, 2f, 8f) * scale)) : 0f;
+            bottomDivH = m.ShowMp ? MathF.Max(1f, border) : 0f;
+        }
+        float hpH = MathF.Max(8f, innerH - bottomH - bottomDivH);
 
         _hpBg.Position = new Vector2(barX, border);
         _hpBg.Size = new Vector2(barW, hpH);
@@ -472,32 +554,236 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             _shieldEdge.Color = _cfg.ShieldEdgeColor;
         }
 
-        // Slim MP bar
-        if (m.ShowMp)
-        {
-            float divY = border + hpH;
-            float mpY = divY + mpDivH;
-            _mpDivider.IsVisible = true;
-            _mpDivider.Position = new Vector2(barX, divY);
-            _mpDivider.Size = new Vector2(barW, mpDivH);
-            _mpDivider.Color = borderColor;
+        // Slim MP bar OR teammate castbar sharing the bottom slot
+        Vector4 castColor = ResolveCastColor(m.CastKind);
+        string castDisplay = (m.CastKind == PartyCastKind.Raise && _cfg.CastBarShowRaiseTarget && !string.IsNullOrEmpty(m.CastTargetName))
+            ? $"{m.CastName} → {m.CastTargetName}"
+            : m.CastName;
 
-            _mpBg.IsVisible = true;
-            _mpBg.Position = new Vector2(barX, mpY);
-            _mpBg.Size = new Vector2(barW, mpH);
-            _mpBg.Color = _cfg.BackgroundColor;
-
-            float mpW = MathF.Round(barW * Math.Clamp(m.MpPct, 0f, 1f));
-            _mpFill.IsVisible = mpW >= 1f;
-            _mpFill.Position = new Vector2(barX, mpY);
-            _mpFill.Size = new Vector2(mpW, mpH);
-            _mpFill.Color = _cfg.MpColor;
-        }
-        else
+        float outsideShiftW = 0f;
+        if (replaceMpSlot || minimalOverlay)
         {
+            // Cover/replace the MP bar whenever casting (regardless of ShowMp)
             _mpDivider.IsVisible = false;
             _mpBg.IsVisible = false;
             _mpFill.IsVisible = false;
+            _castOuterBorder.IsVisible = false;
+
+            float divY = border + hpH;
+            float cY = divY + bottomDivH;
+
+            _castDivider.IsVisible = true;
+            _castDivider.Position = new Vector2(barX, divY);
+            _castDivider.Size = new Vector2(barW, bottomDivH);
+            _castDivider.Color = borderColor;
+
+            _castBg.IsVisible = true;
+            _castBg.Position = new Vector2(barX, cY);
+            _castBg.Size = new Vector2(barW, bottomH);
+            _castBg.Color = _cfg.BackgroundColor;
+
+            float cFillX = barX;
+            float cFillMaxW = barW;
+            if (replaceMpSlot && _cfg.CastBarShowIcon && m.CastIconId != 0 && bottomH >= 8f)
+            {
+                if (_loadedCastIconId != m.CastIconId)
+                {
+                    _loadedCastIconId = m.CastIconId;
+                    _castIcon.LoadIcon(m.CastIconId);
+                }
+                _castIcon.IsVisible = true;
+                _castIcon.Position = new Vector2(barX, cY);
+                _castIcon.Size = new Vector2(bottomH, bottomH);
+                cFillX = barX + bottomH + 1f;
+                cFillMaxW = MathF.Max(16f, barW - bottomH - 1f);
+            }
+            else
+            {
+                _castIcon.IsVisible = false;
+            }
+
+            float cW = MathF.Round(cFillMaxW * Math.Clamp(m.CastProgress, 0f, 1f));
+            _castFill.IsVisible = cW >= 1f;
+            _castFill.Position = new Vector2(cFillX, cY);
+            _castFill.Size = new Vector2(cW, bottomH);
+            _castFill.Color = castColor;
+
+            if (replaceMpSlot)
+            {
+                uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastBarFontSize * scale), 7f, 16f);
+                if (cFs != _lastCastFs)
+                {
+                    _lastCastFs = cFs;
+                    _castNameText.FontSize = cFs;
+                    _castTimeText.FontSize = cFs;
+                }
+                float cTextH = MathF.Max(bottomH, cFs + 2f);
+                float cTextY = MathF.Round(cY + (bottomH - cTextH) * 0.5f);
+                float cTimeW = _cfg.CastBarShowTime ? MathF.Round(24f * scale) : 0f;
+                float cNameW = MathF.Max(16f, cFillMaxW - cTimeW - MathF.Round(6f * scale));
+
+                _castNameText.IsVisible = true;
+                _castNameText.Position = new Vector2(cFillX + MathF.Round(3f * scale), cTextY);
+                _castNameText.Size = new Vector2(cNameW, cTextH);
+                if (!string.Equals(_lastCastNameStr, castDisplay, StringComparison.Ordinal))
+                {
+                    _lastCastNameStr = castDisplay;
+                    _castNameText.String = castDisplay;
+                }
+
+                if (_cfg.CastBarShowTime)
+                {
+                    string tStr = m.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture);
+                    _castTimeText.IsVisible = true;
+                    _castTimeText.Position = new Vector2(cFillX + cFillMaxW - cTimeW - MathF.Round(2f * scale), cTextY);
+                    _castTimeText.Size = new Vector2(cTimeW, cTextH);
+                    if (!string.Equals(_lastCastTimeStr, tStr, StringComparison.Ordinal))
+                    {
+                        _lastCastTimeStr = tStr;
+                        _castTimeText.String = tStr;
+                    }
+                }
+                else
+                {
+                    _castTimeText.IsVisible = false;
+                }
+            }
+            else
+            {
+                _castNameText.IsVisible = false;
+                _castTimeText.IsVisible = false;
+            }
+        }
+        else
+        {
+            // Normal slim MP bar
+            if (m.ShowMp)
+            {
+                float divY = border + hpH;
+                float mpY = divY + bottomDivH;
+                _mpDivider.IsVisible = true;
+                _mpDivider.Position = new Vector2(barX, divY);
+                _mpDivider.Size = new Vector2(barW, bottomDivH);
+                _mpDivider.Color = borderColor;
+
+                _mpBg.IsVisible = true;
+                _mpBg.Position = new Vector2(barX, mpY);
+                _mpBg.Size = new Vector2(barW, bottomH);
+                _mpBg.Color = _cfg.BackgroundColor;
+
+                float mpW = MathF.Round(barW * Math.Clamp(m.MpPct, 0f, 1f));
+                _mpFill.IsVisible = mpW >= 1f;
+                _mpFill.Position = new Vector2(barX, mpY);
+                _mpFill.Size = new Vector2(mpW, bottomH);
+                _mpFill.Color = _cfg.MpColor;
+            }
+            else
+            {
+                _mpDivider.IsVisible = false;
+                _mpBg.IsVisible = false;
+                _mpFill.IsVisible = false;
+            }
+
+            if (outsideCast)
+            {
+                float cGap = MathF.Round(Math.Clamp(_cfg.CastBarOutsideGap, 0f, 20f) * scale);
+                float cW = MathF.Max(60f, MathF.Round(Math.Clamp(_cfg.CastBarOutsideWidth, 60f, 240f) * scale));
+                float cH = MathF.Min(rowH, MathF.Max(12f, MathF.Round((_cfg.CastBarHeight + 4f) * scale) + border * 2f));
+                float cX = _cfg.CastBarStyle == PartyCastBarStyle.OutsideLeft ? (-cW - cGap) : (rowW + cGap);
+                float cY = MathF.Round((rowH - cH) * 0.5f);
+                outsideShiftW = cW + cGap;
+
+                _castOuterBorder.IsVisible = true;
+                _castOuterBorder.Position = new Vector2(cX, cY);
+                _castOuterBorder.Size = new Vector2(cW, cH);
+                _castOuterBorder.Color = borderColor;
+
+                _castDivider.IsVisible = false;
+
+                float inX = cX + border;
+                float inY = cY + border;
+                float inW = MathF.Max(20f, cW - border * 2f);
+                float inH = MathF.Max(6f, cH - border * 2f);
+
+                _castBg.IsVisible = true;
+                _castBg.Position = new Vector2(inX, inY);
+                _castBg.Size = new Vector2(inW, inH);
+                _castBg.Color = _cfg.BackgroundColor;
+
+                float fillX = inX;
+                float fillMaxW = inW;
+                if (_cfg.CastBarShowIcon && m.CastIconId != 0)
+                {
+                    if (_loadedCastIconId != m.CastIconId)
+                    {
+                        _loadedCastIconId = m.CastIconId;
+                        _castIcon.LoadIcon(m.CastIconId);
+                    }
+                    _castIcon.IsVisible = true;
+                    _castIcon.Position = new Vector2(inX, inY);
+                    _castIcon.Size = new Vector2(inH, inH);
+                    fillX = inX + inH + 1f;
+                    fillMaxW = MathF.Max(16f, inW - inH - 1f);
+                }
+                else
+                {
+                    _castIcon.IsVisible = false;
+                }
+
+                float fillW = MathF.Round(fillMaxW * Math.Clamp(m.CastProgress, 0f, 1f));
+                _castFill.IsVisible = fillW >= 1f;
+                _castFill.Position = new Vector2(fillX, inY);
+                _castFill.Size = new Vector2(fillW, inH);
+                _castFill.Color = castColor;
+
+                uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastBarFontSize * scale), 7f, 16f);
+                if (cFs != _lastCastFs)
+                {
+                    _lastCastFs = cFs;
+                    _castNameText.FontSize = cFs;
+                    _castTimeText.FontSize = cFs;
+                }
+                float cTextH = MathF.Max(inH, cFs + 2f);
+                float cTextY = MathF.Round(inY + (inH - cTextH) * 0.5f);
+                float cTimeW = _cfg.CastBarShowTime ? MathF.Round(24f * scale) : 0f;
+                float cNameW = MathF.Max(16f, fillMaxW - cTimeW - MathF.Round(6f * scale));
+
+                _castNameText.IsVisible = true;
+                _castNameText.Position = new Vector2(fillX + MathF.Round(3f * scale), cTextY);
+                _castNameText.Size = new Vector2(cNameW, cTextH);
+                if (!string.Equals(_lastCastNameStr, castDisplay, StringComparison.Ordinal))
+                {
+                    _lastCastNameStr = castDisplay;
+                    _castNameText.String = castDisplay;
+                }
+
+                if (_cfg.CastBarShowTime)
+                {
+                    string tStr = m.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture);
+                    _castTimeText.IsVisible = true;
+                    _castTimeText.Position = new Vector2(fillX + fillMaxW - cTimeW - MathF.Round(2f * scale), cTextY);
+                    _castTimeText.Size = new Vector2(cTimeW, cTextH);
+                    if (!string.Equals(_lastCastTimeStr, tStr, StringComparison.Ordinal))
+                    {
+                        _lastCastTimeStr = tStr;
+                        _castTimeText.String = tStr;
+                    }
+                }
+                else
+                {
+                    _castTimeText.IsVisible = false;
+                }
+            }
+            else
+            {
+                _castOuterBorder.IsVisible = false;
+                _castDivider.IsVisible = false;
+                _castBg.IsVisible = false;
+                _castFill.IsVisible = false;
+                _castIcon.IsVisible = false;
+                _castNameText.IsVisible = false;
+                _castTimeText.IsVisible = false;
+            }
         }
 
         // Selected target left accent strip
@@ -527,9 +813,9 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
         if (hFt != _lastHpFt) { _lastHpFt = hFt; _hpText.FontType = hFt; }
         if (hFs != _lastHpFs) { _lastHpFs = hFs; _hpText.FontSize = hFs; }
 
-        string dispName = _cfg.MaxNameChars > 0 && m.Name.Length > _cfg.MaxNameChars
-            ? m.Name[.._cfg.MaxNameChars]
-            : m.Name;
+        string dispName = minimalOverlay
+            ? (_cfg.CastBarShowTime ? $"{castDisplay} ({m.CastRemaining:0.0})" : castDisplay)
+            : (_cfg.MaxNameChars > 0 && m.Name.Length > _cfg.MaxNameChars ? m.Name[.._cfg.MaxNameChars] : m.Name);
 
         string hpStr = FormatHpText(m);
         bool showHp = !string.IsNullOrEmpty(hpStr);
@@ -539,9 +825,11 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
         float textY = MathF.Round(border + (hpH - textBoxH) * 0.5f);
 
         _nameText.IsVisible = true;
-        _nameText.TextColor = (_cfg.DarkModeHealth && !m.IsDead && m.JobId > 0)
-            ? JobPalette.GetReadableNameColor(m.JobId)
-            : _cfg.NameColor;
+        _nameText.TextColor = minimalOverlay
+            ? JobPalette.LiftForDarkBackground(castColor, 0.25f)
+            : ((_cfg.DarkModeHealth && !m.IsDead && m.JobId > 0)
+                ? JobPalette.GetReadableNameColor(m.JobId)
+                : _cfg.NameColor);
         _nameText.TextOutlineColor = _cfg.TextOutlineColor;
         _nameText.Position = new Vector2(barX + padX, textY);
         _nameText.Size = new Vector2(nameBoxW, textBoxH);
@@ -569,10 +857,23 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             _hpText.IsVisible = false;
         }
 
-        // Status icons (up to 6 prioritized slots)
-        collisionChanged |= UpdateStatusIcons(m, rowW, rowH, border, scale, disableCollision);
+        // Status icons (up to 6 prioritized slots; shift outward if outside castbar shares the same side)
+        float statusSideShift = outsideCast &&
+            ((_cfg.CastBarStyle == PartyCastBarStyle.OutsideRight && _cfg.StatusPosition == PartyStatusPosition.RightOfBar) ||
+             (_cfg.CastBarStyle == PartyCastBarStyle.OutsideLeft && _cfg.StatusPosition == PartyStatusPosition.LeftOfBar))
+            ? outsideShiftW
+            : 0f;
+        collisionChanged |= UpdateStatusIcons(m, rowW, rowH, border, scale, disableCollision, statusSideShift);
         return collisionChanged;
     }
+
+    private Vector4 ResolveCastColor(PartyCastKind kind) => kind switch
+    {
+        PartyCastKind.Raise => _cfg.CastBarRaiseColor,
+        PartyCastKind.LimitBreak => _cfg.CastBarLimitBreakColor,
+        PartyCastKind.HealOrSupport => _cfg.CastBarHealColor,
+        _ => _cfg.CastBarNormalColor,
+    };
 
     private bool UpdateStatusIcons(
         PartyMemberSnapshot m,
@@ -580,7 +881,8 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
         float rowH,
         float border,
         float scale,
-        bool disableCollision)
+        bool disableCollision,
+        float sideShift)
     {
         bool collisionChanged = false;
         float iconH = MathF.Max(14f, MathF.Round(_cfg.StatusIconSize * scale));
@@ -666,7 +968,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             switch (_cfg.StatusPosition)
             {
                 case PartyStatusPosition.LeftOfBar:
-                    sx = MathF.Round(-(i + 1) * (boxW + gap) - 2f * scale);
+                    sx = MathF.Round(-sideShift - (i + 1) * (boxW + gap) - 2f * scale);
                     sy = MathF.Round((rowH - boxH) * 0.5f);
                     break;
                 case PartyStatusPosition.InsideBottomRight:
@@ -674,7 +976,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                     sy = MathF.Round(rowH - boxH - 1f);
                     break;
                 default: // RightOfBar
-                    sx = MathF.Round(rowW + 3f * scale + i * (boxW + gap));
+                    sx = MathF.Round(rowW + sideShift + 3f * scale + i * (boxW + gap));
                     sy = MathF.Round((rowH - boxH) * 0.5f);
                     break;
             }
@@ -874,6 +1176,14 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             _mpFill.FitTexture = true;
             _mpFill.WrapMode = WrapMode.Stretch;
             _boundMpTex = desired;
+        }
+
+        if (desired != _boundCastTex)
+        {
+            _castFill.SetTexture(desired);
+            _castFill.FitTexture = true;
+            _castFill.WrapMode = WrapMode.Stretch;
+            _boundCastTex = desired;
         }
     }
 

@@ -29,6 +29,7 @@ internal sealed class PartyListModule : IUiRedrawModule
     public string Id => "party_list";
     public string DisplayName => "小队列表";
     public string Category => "小队与团队";
+    public OverlayNode? RootOverlayNode => _node;
 
     public bool IsEnabled
     {
@@ -53,6 +54,8 @@ internal sealed class PartyListModule : IUiRedrawModule
     private static readonly string[] StatusStackPosLabels = ["右上角 (默认)", "左上角", "右下角", "左下角"];
     private static readonly string[] StatusFilterLabels = ["智能全部 (推荐)", "仅 Debuff + 关键减伤/无敌/复活", "仅可驱散与极危机制"];
     private static readonly string[] FontLabels = ["游戏字体 (Axis)", "数字字体 (MiedingerMed)"];
+    private static readonly string[] CastStyleLabels = ["复用底槽 / 覆盖蓝条位（推荐）", "血条右侧外置独立条", "血条左侧外置独立条", "极简底条 + 名字位切换"];
+    private static readonly string[] CastFilterLabels = ["全部读条（默认）", "仅治疗 / 护盾 / 复活 / 极限技", "仅复活与极限技"];
     private static readonly string[] HpTextModeLabels = ["缩写 + 护盾 (142.8K)", "百分比 + 护盾 (100%)", "缺口/满血 (-24.5K)", "隐藏"];
 
     public PartyListModule(
@@ -223,6 +226,22 @@ internal sealed class PartyListModule : IUiRedrawModule
         _cfg.EnableNativeContextMenu = def.EnableNativeContextMenu;
         _cfg.EnableMouseOverTarget = def.EnableMouseOverTarget;
 
+        _cfg.ShowCastBar = def.ShowCastBar;
+        _cfg.CastBarStyle = def.CastBarStyle;
+        _cfg.CastBarFilter = def.CastBarFilter;
+        _cfg.CastBarSkipSelf = def.CastBarSkipSelf;
+        _cfg.CastBarShowRaiseTarget = def.CastBarShowRaiseTarget;
+        _cfg.CastBarShowIcon = def.CastBarShowIcon;
+        _cfg.CastBarShowTime = def.CastBarShowTime;
+        _cfg.CastBarHeight = def.CastBarHeight;
+        _cfg.CastBarOutsideWidth = def.CastBarOutsideWidth;
+        _cfg.CastBarOutsideGap = def.CastBarOutsideGap;
+        _cfg.CastBarFontSize = def.CastBarFontSize;
+        _cfg.CastBarNormalColor = def.CastBarNormalColor;
+        _cfg.CastBarHealColor = def.CastBarHealColor;
+        _cfg.CastBarRaiseColor = def.CastBarRaiseColor;
+        _cfg.CastBarLimitBreakColor = def.CastBarLimitBreakColor;
+
         _state.Reset();
         _saveConfig();
     }
@@ -254,6 +273,12 @@ internal sealed class PartyListModule : IUiRedrawModule
             if (ImGui.BeginTabItem("状态图标"))
             {
                 changed |= DrawStatusTab();
+                ImGui.EndTabItem();
+            }
+
+            if (ImGui.BeginTabItem("队友咏唱条"))
+            {
+                changed |= DrawCastBarTab();
                 ImGui.EndTabItem();
             }
 
@@ -654,6 +679,62 @@ internal sealed class PartyListModule : IUiRedrawModule
         if (ImGui.Checkbox("右键打开原生菜单（拖动 >6px 旋转视角）", ref menu)) { _cfg.EnableNativeContextMenu = menu; c = true; }
         bool mo = _cfg.EnableMouseOverTarget;
         if (ImGui.Checkbox("悬停支持 <mo> 宏", ref mo)) { _cfg.EnableMouseOverTarget = mo; c = true; }
+
+        return c;
+    }
+
+    private bool DrawCastBarTab()
+    {
+        bool c = false;
+
+        bool show = _cfg.ShowCastBar;
+        if (ImGui.Checkbox("启用小队列表队友咏唱条", ref show)) { _cfg.ShowCastBar = show; c = true; }
+        ImGui.TextDisabled("默认与蓝条共用行底槽位：有读条时自动覆盖蓝条（无论是否显示蓝条），零行高跳动。");
+
+        int st = (int)_cfg.CastBarStyle;
+        ImGui.SetNextItemWidth(250f);
+        if (ImGui.Combo("显示样式", ref st, CastStyleLabels, CastStyleLabels.Length)) { _cfg.CastBarStyle = (PartyCastBarStyle)st; c = true; }
+
+        int flt = (int)_cfg.CastBarFilter;
+        ImGui.SetNextItemWidth(250f);
+        if (ImGui.Combo("读条过滤", ref flt, CastFilterLabels, CastFilterLabels.Length)) { _cfg.CastBarFilter = (PartyCastBarFilterMode)flt; c = true; }
+
+        bool skipSelf = _cfg.CastBarSkipSelf;
+        if (ImGui.Checkbox("跳过本人（已有主咏唱条时不重复显示）", ref skipSelf)) { _cfg.CastBarSkipSelf = skipSelf; c = true; }
+        bool raiseTgt = _cfg.CastBarShowRaiseTarget;
+        if (ImGui.Checkbox("复活技能标注目标队友名（如：复活 → 武士）", ref raiseTgt)) { _cfg.CastBarShowRaiseTarget = raiseTgt; c = true; }
+        bool showIcon = _cfg.CastBarShowIcon;
+        if (ImGui.Checkbox("显示技能图标", ref showIcon)) { _cfg.CastBarShowIcon = showIcon; c = true; }
+        bool showTime = _cfg.CastBarShowTime;
+        if (ImGui.Checkbox("显示剩余时间", ref showTime)) { _cfg.CastBarShowTime = showTime; c = true; }
+
+        ImGui.Separator();
+        float ch = _cfg.CastBarHeight;
+        ImGui.SetNextItemWidth(200f);
+        if (ImGui.SliderFloat("咏唱条高度", ref ch, 6f, 18f, "%.0f")) { _cfg.CastBarHeight = ch; c = true; }
+        int cfs = _cfg.CastBarFontSize;
+        ImGui.SetNextItemWidth(200f);
+        if (ImGui.SliderInt("咏唱字号", ref cfs, 7, 16)) { _cfg.CastBarFontSize = cfs; c = true; }
+
+        if (_cfg.CastBarStyle is PartyCastBarStyle.OutsideLeft or PartyCastBarStyle.OutsideRight)
+        {
+            float cw = _cfg.CastBarOutsideWidth;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.SliderFloat("外置宽度", ref cw, 60f, 220f, "%.0f")) { _cfg.CastBarOutsideWidth = cw; c = true; }
+            float cg = _cfg.CastBarOutsideGap;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.SliderFloat("外置间距", ref cg, 0f, 16f, "%.0f")) { _cfg.CastBarOutsideGap = cg; c = true; }
+        }
+
+        ImGui.Separator();
+        Vector4 cn = _cfg.CastBarNormalColor;
+        if (ImGui.ColorEdit4("常规读条色", ref cn, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastBarNormalColor = cn; c = true; }
+        Vector4 chl = _cfg.CastBarHealColor;
+        if (ImGui.ColorEdit4("治疗 / 护盾色", ref chl, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastBarHealColor = chl; c = true; }
+        Vector4 cr = _cfg.CastBarRaiseColor;
+        if (ImGui.ColorEdit4("复活技能高亮色", ref cr, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastBarRaiseColor = cr; c = true; }
+        Vector4 clb = _cfg.CastBarLimitBreakColor;
+        if (ImGui.ColorEdit4("极限技 (LB) 高亮色", ref clb, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastBarLimitBreakColor = clb; c = true; }
 
         return c;
     }

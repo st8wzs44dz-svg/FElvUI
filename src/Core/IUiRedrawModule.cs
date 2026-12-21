@@ -9,6 +9,7 @@ internal interface IUiRedrawModule : IDisposable
     string DisplayName { get; }
     string Category { get; }
     bool IsEnabled { get; set; }
+    OverlayNode? RootOverlayNode { get; }
 
     void Initialize(OverlayController overlayController);
     void Update(in UiFrameContext ctx);

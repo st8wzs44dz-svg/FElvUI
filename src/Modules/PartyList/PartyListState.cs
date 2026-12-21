@@ -57,6 +57,15 @@ internal sealed unsafe class PartyMemberSnapshot
     public InvulnAlertKind InvulnKind;
     public string StatusOverrideLabel = string.Empty;
 
+    public bool IsCasting;
+    public PartyCastKind CastKind;
+    public float CastProgress;
+    public float CastRemaining;
+    public string CastName = string.Empty;
+    public uint CastIconId;
+    public uint CastTargetEntityId;
+    public string CastTargetName = string.Empty;
+
     public readonly PartyStatusEntry[] Statuses = new PartyStatusEntry[MaxStatuses];
     public int StatusCount;
 
@@ -86,6 +95,14 @@ internal sealed unsafe class PartyMemberSnapshot
         EnmityPct = 0f;
         InvulnKind = InvulnAlertKind.None;
         StatusOverrideLabel = string.Empty;
+        IsCasting = false;
+        CastKind = PartyCastKind.Normal;
+        CastProgress = 0f;
+        CastRemaining = 0f;
+        CastName = string.Empty;
+        CastIconId = 0;
+        CastTargetEntityId = 0;
+        CastTargetName = string.Empty;
         StatusCount = 0;
     }
 }
@@ -213,6 +230,32 @@ internal sealed unsafe class PartyListState
                 slot.IsDead = ch->IsDead() || slot.Hp == 0;
 
                 ExtractStatuses(cfg, slot, ch->GetStatusManager(), resolver);
+
+                // Extract teammate cast info (skip self by default)
+                if (cfg.ShowCastBar && !slot.IsDead && !(cfg.CastBarSkipSelf && slot.IsLocalPlayer))
+                {
+                    CastInfo* ci = bc->GetCastInfo();
+                    if (ci != null && ci->IsCasting && ci->TotalCastTime > 0.01f)
+                    {
+                        var actMeta = resolver.ResolveAction((ActionType)ci->ActionType, ci->ActionId);
+                        bool passFilter = cfg.CastBarFilter switch
+                        {
+                            PartyCastBarFilterMode.HealRaiseLbOnly => actMeta.CastKind != PartyCastKind.Normal,
+                            PartyCastBarFilterMode.RaiseAndLbOnly => actMeta.CastKind is PartyCastKind.Raise or PartyCastKind.LimitBreak,
+                            _ => true,
+                        };
+                        if (passFilter)
+                        {
+                            slot.IsCasting = true;
+                            slot.CastKind = actMeta.CastKind;
+                            slot.CastProgress = Math.Clamp(ci->CurrentCastTime / ci->TotalCastTime, 0f, 1f);
+                            slot.CastRemaining = MathF.Max(0f, ci->TotalCastTime - ci->CurrentCastTime);
+                            slot.CastName = string.IsNullOrEmpty(actMeta.Name) ? "咏唱中" : actMeta.Name;
+                            slot.CastIconId = actMeta.IconId;
+                            slot.CastTargetEntityId = ci->TargetId.ObjectId;
+                        }
+                    }
+                }
             }
             else if (group != null)
             {
@@ -298,6 +341,26 @@ internal sealed unsafe class PartyListState
             }
 
             outCount++;
+        }
+
+        // Resolve raise target teammate name in O(N<=8)
+        if (cfg.ShowCastBar && cfg.CastBarShowRaiseTarget)
+        {
+            for (int i = 0; i < outCount; i++)
+            {
+                var caster = _snapshot.Members[i];
+                if (!caster.IsCasting || caster.CastKind != PartyCastKind.Raise || caster.CastTargetEntityId == 0)
+                    continue;
+                for (int j = 0; j < outCount; j++)
+                {
+                    var target = _snapshot.Members[j];
+                    if (target.EntityId == caster.CastTargetEntityId)
+                    {
+                        caster.CastTargetName = target.Name.Length > 6 ? target.Name[..6] : target.Name;
+                        break;
+                    }
+                }
+            }
         }
 
         _snapshot.Visible = outCount > 0;
@@ -484,6 +547,39 @@ internal sealed unsafe class PartyListState
             slot.EnmityPct = d.EnmPct;
             slot.InvulnKind = d.Inv;
             if (d.Dead) slot.StatusOverrideLabel = d.Raised ? "已复活" : "战斗不能";
+
+            if (cfg.ShowCastBar && !d.Dead && !(cfg.CastBarSkipSelf && slot.IsLocalPlayer))
+            {
+                float castLoop = (_previewClock * 0.28f) % 1f;
+                if (i == 1)
+                {
+                    slot.IsCasting = true;
+                    slot.CastKind = PartyCastKind.Raise;
+                    slot.CastProgress = castLoop;
+                    slot.CastRemaining = (1f - castLoop) * 6.0f;
+                    slot.CastName = "复活";
+                    slot.CastIconId = 200405;
+                    slot.CastTargetName = "武士";
+                }
+                else if (i == 2 && cfg.CastBarFilter == PartyCastBarFilterMode.All)
+                {
+                    slot.IsCasting = true;
+                    slot.CastKind = PartyCastKind.Normal;
+                    slot.CastProgress = (_previewClock * 0.42f) % 1f;
+                    slot.CastRemaining = (1f - slot.CastProgress) * 2.8f;
+                    slot.CastName = "炽炎";
+                    slot.CastIconId = 200451;
+                }
+                else if (i == 5 && cfg.CastBarFilter != PartyCastBarFilterMode.RaiseAndLbOnly)
+                {
+                    slot.IsCasting = true;
+                    slot.CastKind = PartyCastKind.HealOrSupport;
+                    slot.CastProgress = (_previewClock * 0.5f) % 1f;
+                    slot.CastRemaining = (1f - slot.CastProgress) * 2.0f;
+                    slot.CastName = "预后";
+                    slot.CastIconId = 203665;
+                }
+            }
 
             if (cfg.ShowStatusIcons && cfg.MaxStatusIcons > 0)
             {

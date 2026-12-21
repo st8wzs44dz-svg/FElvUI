@@ -399,6 +399,8 @@ internal static class ThemePresetCatalog
         pl.ShieldEdgeColor = p.ShieldEdge;
         pl.DamageTrailColor = p.DamageTrail;
         pl.MpColor = p.Mp;
+        pl.CastBarNormalColor = p.CastNormal;
+        pl.CastBarRaiseColor = p.CastCompleted;
         pl.LowHpBorderColor = p.LowHp;
         pl.InvulnBorderColor = p.Invuln;
         pl.WalkingDeadBorderColor = p.WalkingDead;

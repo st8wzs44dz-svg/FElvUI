@@ -86,6 +86,18 @@ internal sealed unsafe class UiTextureLibrary : IDisposable
         return null;
     }
 
+    public bool ContainsTexture(Texture* tex)
+    {
+        if (tex == null) return false;
+        nint target = (nint)tex;
+        if (_sparkTexture != 0 && _sparkTexture == target) return true;
+        foreach (var (_, ptr) in _barTextures)
+        {
+            if (ptr == target) return true;
+        }
+        return false;
+    }
+
     private nint CreateBarTexture(string debugName, int width, int height, Func<float, float, float> evalLuma)
     {
         byte[] rgba = new byte[width * height * 4];

@@ -36,6 +36,7 @@ internal sealed unsafe class NamePlateModule : IUiRedrawModule
     public string Id => "name_plates";
     public string DisplayName => "头顶名牌";
     public string Category => "战斗信息";
+    public OverlayNode? RootOverlayNode => _node;
 
     public bool IsEnabled
     {

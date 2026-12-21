@@ -28,6 +28,7 @@ internal sealed class PlayerCastBarModule : IUiRedrawModule
     public string Id => "player_castbar";
     public string DisplayName => "人物咏唱条";
     public string Category => "咏唱条";
+    public OverlayNode? RootOverlayNode => _node;
 
     public bool IsEnabled
     {

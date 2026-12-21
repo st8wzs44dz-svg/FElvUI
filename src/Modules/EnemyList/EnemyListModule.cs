@@ -30,6 +30,7 @@ internal sealed class EnemyListModule : IUiRedrawModule
     public string Id => "enemy_list";
     public string DisplayName => "仇恨列表";
     public string Category => "战斗信息";
+    public OverlayNode? RootOverlayNode => _node;
 
     public bool IsEnabled
     {

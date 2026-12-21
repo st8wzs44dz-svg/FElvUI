@@ -2,6 +2,8 @@ using System;
 using FElvUI.Core;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
 
 namespace FElvUI.Modules.PlayerCastBar;
 
@@ -70,8 +72,10 @@ internal sealed unsafe class PlayerCastBarState
     private string _spellName = string.Empty;
     private uint _iconId;
     private float _displayElapsed;
+    private float _lastRawElapsed;
     private float _lastTotal;
     private float _fadeTimer;
+    private bool _loggedReplayCastDiag;
 
     // Channeling tracking
     private uint _activeChannelStatusId;
@@ -97,6 +101,7 @@ internal sealed unsafe class PlayerCastBarState
 
         if (ctx.LocalPlayer != null)
         {
+            bool inReplay = GetReplayState(out float playbackSpeed);
             var castInfo = ctx.LocalPlayer->GetCastInfo();
             bool isCastingNow = castInfo != null && castInfo->IsCasting && castInfo->TotalCastTime > 0.01f;
 
@@ -117,6 +122,7 @@ internal sealed unsafe class PlayerCastBarState
                     _lastActionKey = actionKey;
                     _state = CastVisualState.Casting;
                     _displayElapsed = rawElapsed;
+                    _lastRawElapsed = rawElapsed;
                     _lastTotal = total;
                     _fadeTimer = 0f;
 
@@ -126,8 +132,13 @@ internal sealed unsafe class PlayerCastBarState
                 }
                 else
                 {
+                    // In Duty Recorder replay, scale advance by playbackSpeed and don't drift when paused.
+                    bool replayPaused = inReplay && MathF.Abs(rawElapsed - _lastRawElapsed) < 0.0001f;
+                    _lastRawElapsed = rawElapsed;
+                    float advDt = replayPaused ? 0f : (inReplay ? dt * playbackSpeed : dt);
+
                     // Smooth high-refresh advance with soft correction toward game memory
-                    _displayElapsed += dt;
+                    _displayElapsed += advDt;
                     float drift = rawElapsed - _displayElapsed;
                     if (MathF.Abs(drift) > HardSyncThresholdSec)
                         _displayElapsed = rawElapsed;
@@ -169,9 +180,48 @@ internal sealed unsafe class PlayerCastBarState
                 _wasCasting = false;
                 float remaining = MathF.Max(0f, _lastTotal - _displayElapsed);
 
-                if (cfg.ShowInterruptedState &&
-                    _lastTotal > InterruptMinTotalSec &&
-                    remaining > InterruptRemainingMargin)
+                var castBarArr = CastBarNumberArray.Instance();
+                bool nativeInterrupted = castBarArr != null && castBarArr->Interupted;
+                bool hasActionResponse = castInfo != null && (
+                    castInfo->ResponseActionId != 0 ||
+                    castInfo->ResponseSpellId != 0 ||
+                    castInfo->ResponseTargetCount > 0 ||
+                    (castInfo->SourceSequence != 0 && castInfo->ResponseSourceSequence == castInfo->SourceSequence));
+
+                bool isInterrupted;
+                if (!cfg.ShowInterruptedState || _lastTotal <= InterruptMinTotalSec)
+                {
+                    isInterrupted = false;
+                }
+                else if (nativeInterrupted)
+                {
+                    isInterrupted = true;
+                }
+                else if (hasActionResponse)
+                {
+                    isInterrupted = false;
+                }
+                else if (inReplay)
+                {
+                    // Duty Recorder replays end ActorCast upon ActionEffect at the slidecast point (~0.35-0.55s early).
+                    float replayMargin = MathF.Max(cfg.SlidecastWindowMs * 0.001f + 0.20f, 0.70f);
+                    isInterrupted = remaining > replayMargin;
+                }
+                else
+                {
+                    isInterrupted = remaining > InterruptRemainingMargin;
+                }
+
+                if (inReplay && !_loggedReplayCastDiag)
+                {
+                    _loggedReplayCastDiag = true;
+                    Plugin.Log.Information(
+                        $"[FElvUI] Replay cast end: spell='{_spellName}' rem={remaining:F2}s/{_lastTotal:F2}s " +
+                        $"nativeInterrupted={nativeInterrupted} hasResp={hasActionResponse} -> " +
+                        $"{(isInterrupted ? "Interrupted" : "Completed")}");
+                }
+
+                if (isInterrupted)
                 {
                     _state = CastVisualState.Interrupted;
                     _fadeTimer = 0f;
@@ -286,6 +336,19 @@ internal sealed unsafe class PlayerCastBarState
         }
 
         return CastRenderSnapshot.Hidden;
+    }
+
+    private static bool GetReplayState(out float playbackSpeed)
+    {
+        playbackSpeed = 1f;
+        var ui = UIModule.Instance();
+        if (ui == null || !ui->InContentsReplay())
+            return false;
+
+        var crm = ContentsReplayManager.Instance();
+        if (crm != null)
+            playbackSpeed = Math.Clamp(crm->PlaybackSpeed, 0f, 4f);
+        return true;
     }
 
     private CastRenderSnapshot TryUpdateChanneling(

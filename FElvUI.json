@@ -2,7 +2,7 @@
   "Author": "st8wzs44dz-svg",
   "Name": "FElvUI",
   "Punchline": "原生游戏 UI 层模块化现代系统界面重绘（咏唱条 / 血条 / 小队列表 / 仇恨列表 / 头顶名牌 / 全局主题）",
-  "Description": "原生游戏 UI 层模块化 FFXIV 现代界面重绘插件。直接基于游戏原生 Atk 节点渲染，拥有与原版一致的窗口层级、文字表现与交互体验（左键选中、右键官方菜单、<mo> 悬停及原生状态 Tooltip），默认锚定「系统 → 界面设置」拖动与缩放。内置咏唱条、玩家/目标/焦点血条、小队列表、仇恨列表、头顶名牌（含独立读条、仇恨染色、防重叠与原生多层数图标）及 6 套现代全局主题预设。命令 /felvui 打开设置。",
+  "Description": "原生游戏 UI 层模块化 FFXIV 现代界面重绘插件。直接基于游戏原生 Atk 节点渲染，拥有与原版一致的窗口层级、文字表现与交互体验（左键选中、右键官方菜单、<mo> 悬停及原生状态 Tooltip），默认锚定「系统 → 界面设置」拖动与缩放。内置咏唱条（支持副本录像回放适配）、玩家/目标/焦点血条、小队列表（含队友咏唱条、自动识别复活目标与极限技）、仇恨列表、头顶名牌（含独立读条、仇恨染色、防重叠与原生多层数图标）及 6 套现代全局主题预设。命令 /felvui 打开设置。",
   "Tags": [
     "ui",
     "hud",
@@ -15,7 +15,7 @@
     "nameplates"
   ],
   "InternalName": "FElvUI",
-  "AssemblyVersion": "1.1.0.0",
+  "AssemblyVersion": "1.2.0.0",
   "RepoUrl": "https://github.com/st8wzs44dz-svg/FElvUI",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,

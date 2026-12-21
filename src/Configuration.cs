@@ -29,7 +29,7 @@ public sealed class GlobalThemeConfig
 
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 10;
+    public int Version { get; set; } = 11;
 
     public bool Enabled { get; set; } = true;
     public bool UnlockDragging { get; set; } = false;
