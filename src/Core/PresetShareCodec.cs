@@ -24,7 +24,7 @@ internal static class PresetShareCodec
         var filtered = new PresetShareEnvelope
         {
             FormatVersion = CurrentFormatVersion,
-            PluginVersion = string.IsNullOrWhiteSpace(envelope.PluginVersion) ? "2.0.0" : envelope.PluginVersion,
+            PluginVersion = string.IsNullOrWhiteSpace(envelope.PluginVersion) ? "2.0.1" : envelope.PluginVersion,
             Name = string.IsNullOrWhiteSpace(envelope.Name) ? "未命名预设" : envelope.Name.Trim(),
             Description = envelope.Description?.Trim() ?? string.Empty,
             CreatedAtUtc = envelope.CreatedAtUtc == default ? DateTime.UtcNow : envelope.CreatedAtUtc,

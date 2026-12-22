@@ -60,7 +60,7 @@ public sealed class UserPresetEntry
 public sealed class PresetShareEnvelope
 {
     public int FormatVersion { get; set; } = 1;
-    public string PluginVersion { get; set; } = "2.0.0";
+    public string PluginVersion { get; set; } = "2.0.1";
     public string Name { get; set; } = "未命名预设";
     public string Description { get; set; } = string.Empty;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

@@ -176,7 +176,7 @@ internal sealed class PresetShareModal : Window
                 var env = new PresetShareEnvelope
                 {
                     FormatVersion = PresetShareCodec.CurrentFormatVersion,
-                    PluginVersion = "2.0.0",
+                    PluginVersion = "2.0.1",
                     Name = string.IsNullOrWhiteSpace(_exportName) ? _cfg.ActivePresetName : _exportName.Trim(),
                     Description = _exportDesc.Trim(),
                     CreatedAtUtc = DateTime.UtcNow,

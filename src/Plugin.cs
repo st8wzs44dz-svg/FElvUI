@@ -47,7 +47,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly VanillaAddonHider _addonHider;
     private readonly ActionMetadataResolver _metadataResolver;
     private readonly LatencyTracker _latencyTracker = new();
-    private readonly OverlayController _overlayController;
+    private OverlayController? _overlayController;
     private readonly List<IUiRedrawModule> _modules = new();
     private readonly GlobalEditSession _editSession;
     private readonly GlobalEditOverlayWindow _editOverlayWindow;
@@ -59,6 +59,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly Stopwatch _frameSw = Stopwatch.StartNew();
     private bool _savePending;
     private readonly Stopwatch _saveDebounceSw = new();
+    private bool _nativeInitialized;
+    private bool _vanillaRescueDone;
     private bool _disposed;
 
     public Plugin()
@@ -240,9 +242,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         if (_cfg.Version < 17)
         {
-            // One-time rescue if an earlier test pushed any native HUD entry outside [0%, 100%]
-            VanillaHudLayoutSync.RescueOutOfBoundsVanillaEntries(Log);
-
             _cfg.PlayerCastBar.AnchorToVanillaHud = false;
             _cfg.PlayerCastBar.HasNormalizedPosition = false;
             _cfg.TargetCastBar.AnchorToVanillaHud = false;
@@ -261,11 +260,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             migrated = true;
             Log.Information("[FElvUI] Migrated configuration to v17 (fully decoupled normalized FElvUI layout; zero writes to native ADDON.DAT).");
         }
-        else
-        {
-            // Safety guard on startup: leaves all healthy native HUD entries untouched.
-            VanillaHudLayoutSync.RescueOutOfBoundsVanillaEntries(Log);
-        }
 
         if (migrated)
             PluginInterface.SavePluginConfig(_cfg);
@@ -273,14 +267,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
         JobPalette.ActiveScheme = _cfg.Theme.JobColorScheme;
         PresetManager.EnsureInitialized(_cfg);
 
-        KamiToolKitLibrary.Initialize(PluginInterface, "FElvUI");
-
         _textureLibrary = new UiTextureLibrary(TextureProvider, Log);
-        _textureLibrary.Initialize();
-
         _addonHider = new VanillaAddonHider(AddonLifecycle, Log);
         _metadataResolver = new ActionMetadataResolver(DataManager);
-        _overlayController = new OverlayController();
 
         Action openSettings = () => _configWindow!.IsOpen = true;
 
@@ -291,7 +280,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             _metadataResolver,
             Log,
             RequestSaveConfig);
-        playerCastBarModule.Initialize(_overlayController);
         _modules.Add(playerCastBarModule);
 
         NamePlateModule? namePlateModule = null;
@@ -304,7 +292,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Log,
             RequestSaveConfig,
             () => namePlateModule?.WantsHideVanillaHudCastBar == true);
-        targetCastBarModule.Initialize(_overlayController);
         _modules.Add(targetCastBarModule);
 
         var playerFrameModule = new UnitFrameModule(
@@ -318,7 +305,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             RequestSaveConfig,
             openSettings,
             peerConfig: _cfg.TargetFrame);
-        playerFrameModule.Initialize(_overlayController);
         _modules.Add(playerFrameModule);
 
         var targetFrameModule = new UnitFrameModule(
@@ -332,7 +318,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             RequestSaveConfig,
             openSettings,
             peerConfig: _cfg.PlayerFrame);
-        targetFrameModule.Initialize(_overlayController);
         _modules.Add(targetFrameModule);
 
         var focusFrameModule = new UnitFrameModule(
@@ -345,7 +330,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Log,
             RequestSaveConfig,
             openSettings);
-        focusFrameModule.Initialize(_overlayController);
         _modules.Add(focusFrameModule);
 
         var partyListModule = new PartyListModule(
@@ -356,7 +340,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Log,
             RequestSaveConfig,
             openSettings);
-        partyListModule.Initialize(_overlayController);
         _modules.Add(partyListModule);
 
         var enemyListModule = new EnemyListModule(
@@ -367,7 +350,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             _metadataResolver,
             Log,
             RequestSaveConfig);
-        enemyListModule.Initialize(_overlayController);
         _modules.Add(enemyListModule);
 
         namePlateModule = new NamePlateModule(
@@ -379,7 +361,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Log,
             RequestSaveConfig,
             () => targetCastBarModule.WantsHideVanillaHudCastBar);
-        namePlateModule.Initialize(_overlayController);
         _modules.Add(namePlateModule);
 
         _editSession = new GlobalEditSession(
@@ -448,7 +429,28 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         Framework.Update += OnFrameworkUpdate;
 
-        Log.Information("[FElvUI] Initialized (CastBar + TargetCastBar + Player/Target/Focus UnitFrames + PartyList + EnemyList + NamePlates + Global Themes).");
+        Log.Information("[FElvUI] Loaded (native UI layer initialization deferred to main Framework thread upon login).");
+    }
+
+    private void EnsureNativeInitialized()
+    {
+        if (_nativeInitialized || _disposed) return;
+        _nativeInitialized = true;
+
+        if (!_vanillaRescueDone)
+        {
+            _vanillaRescueDone = true;
+            VanillaHudLayoutSync.RescueOutOfBoundsVanillaEntries(Log);
+        }
+
+        KamiToolKitLibrary.Initialize(PluginInterface, "FElvUI");
+        _textureLibrary.Initialize();
+        _overlayController = new OverlayController();
+
+        foreach (var module in _modules)
+            module.Initialize(_overlayController);
+
+        Log.Information($"[FElvUI] Native UI layer initialized on Framework thread ({_modules.Count} modules + UiTextureLibrary + OverlayController).");
     }
 
     private void OnCommand(string command, string args)
@@ -532,14 +534,46 @@ public sealed unsafe class Plugin : IDalamudPlugin
             FlushSaveConfig();
 
         bool isLoggedIn = ClientState.IsLoggedIn;
-        bool inCutscene = _cfg.Theme.HideInCutscenes && (
-            Condition[ConditionFlag.OccupiedInCutSceneEvent] ||
-            Condition[ConditionFlag.WatchingCutscene] ||
-            Condition[ConditionFlag.WatchingCutscene78] ||
+        bool inTransition = isLoggedIn && (
             Condition[ConditionFlag.BetweenAreas] ||
             Condition[ConditionFlag.BetweenAreas51]);
 
-        bool hideGlobalUi = !isLoggedIn || inCutscene || !_cfg.Enabled;
+        if (!isLoggedIn || inTransition)
+        {
+            _latencyTracker.Reset();
+            if (_nativeInitialized)
+            {
+                var transitionCtx = new UiFrameContext(
+                    deltaTime: dt,
+                    localPlayer: null,
+                    target: null,
+                    focusTarget: null,
+                    isLoggedIn: false,
+                    inCombat: false,
+                    hideGlobalUi: true,
+                    unlockDragging: false,
+                    isHudLayoutOpen: false,
+                    jobId: 0,
+                    measuredLatencyMs: 0f,
+                    hasMeasuredLatency: false,
+                    territoryType: 0,
+                    isGlobalEditMode: false,
+                    pluginEnabled: _cfg.Enabled);
+                foreach (var module in _modules)
+                    module.Update(transitionCtx);
+                _addonHider.Update();
+            }
+            return;
+        }
+
+        EnsureNativeInitialized();
+
+        bool inCutscene = _cfg.Theme.HideInCutscenes && (
+            Condition[ConditionFlag.OccupiedInCutSceneEvent] ||
+            Condition[ConditionFlag.WatchingCutscene] ||
+            Condition[ConditionFlag.WatchingCutscene78]);
+
+        bool hideGlobalUi = inCutscene || !_cfg.Enabled;
 
         Character* playerPtr = null;
         GameObject* targetPtr = null;
@@ -617,13 +651,16 @@ public sealed unsafe class Plugin : IDalamudPlugin
         // Strict reverse teardown:
         // 1) Synchronously unbind procedural KernelTexture* & detach owned OverlayNodes from KTK_Overlay_*
         var trackedNodes = new HashSet<nint>();
-        try
+        if (_nativeInitialized)
         {
-            SafeNodeTeardown.PrepareModulesForDispose(_modules, _textureLibrary, trackedNodes, Log);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning($"[FElvUI] Pre-dispose node cleanup warning: {ex.Message}");
+            try
+            {
+                SafeNodeTeardown.PrepareModulesForDispose(_modules, _textureLibrary, trackedNodes, Log);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"[FElvUI] Pre-dispose node cleanup warning: {ex.Message}");
+            }
         }
 
         // 2) Dispose modules -> overlayController -> addonHider -> textureLibrary -> KamiToolKit
@@ -634,20 +671,24 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
         _modules.Clear();
 
-        _overlayController.Dispose();
+        if (_nativeInitialized)
+            _overlayController?.Dispose();
         _addonHider.Dispose();
-        _textureLibrary.Dispose();
-        KamiToolKitLibrary.Dispose();
+        if (_nativeInitialized)
+        {
+            _textureLibrary.Dispose();
+            KamiToolKitLibrary.Dispose();
 
-        // 3) Restore shared KTK_Overlay VirtualTables & sanitize any surviving tracked nodes
-        try
-        {
-            SanitizeSharedOverlayVirtualTables();
-            SafeNodeTeardown.SanitizeSurvivingOverlayNodes(trackedNodes, Log);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning($"[FElvUI] Failed to sanitize shared overlay VirtualTables/nodes: {ex.Message}");
+            // 3) Restore shared KTK_Overlay VirtualTables & sanitize any surviving tracked nodes
+            try
+            {
+                SanitizeSharedOverlayVirtualTables();
+                SafeNodeTeardown.SanitizeSurvivingOverlayNodes(trackedNodes, Log);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"[FElvUI] Failed to sanitize shared overlay VirtualTables/nodes: {ex.Message}");
+            }
         }
 
         Log.Information("[FElvUI] Disposed cleanly.");
