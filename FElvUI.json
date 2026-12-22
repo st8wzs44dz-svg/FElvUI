@@ -5,7 +5,7 @@
   "Description": "原生游戏 UI 层模块化 FFXIV 现代战斗界面重绘插件。直接基于游戏原生 Atk 节点树渲染，拥有与原版一致的窗口层级、字体表现与交互体验（左键选中、右键官方菜单、<mo> 悬停及原生多行状态 Tooltip）。独立解耦布局不改动原版 HUD 设置，禁用或卸载后无损恢复原版界面。内置人物/目标咏唱条（支持副本录像回放适配）、玩家/目标/焦点血条、小队列表（含队友咏唱条、复活目标识别与极限技高亮）、仇恨列表（A~G 编号与独立咏唱条）、敌对及友方/自身头顶名牌（智能掉血细条、仇恨染色与防重叠）、全局预览与布局编辑（/felvui edit）、预设管理与 FELVUI1: 分享码、双套游戏内置职业图标及 6 套现代全局主题预设。命令 /felvui 打开设置。",
   "IconUrl": "https://raw.githubusercontent.com/st8wzs44dz-svg/FElvUI/main/images/icon.png",
   "ImageUrls": [
-    "https://raw.githubusercontent.com/st8wzs44dz-svg/FElvUI/main/images/banner.png"
+    "https://raw.githubusercontent.com/st8wzs44dz-svg/FElvUI/main/images/image1.png"
   ],
   "Tags": [
     "ui",

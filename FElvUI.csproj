@@ -39,6 +39,7 @@
     <MakeDir Directories="$(DeployDir);$(DeployDir)\images" />
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).dll;$(TargetDir)$(AssemblyName).json;$(TargetDir)KamiToolKit.dll" DestinationFolder="$(DeployDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="images\icon.png" DestinationFolder="$(DeployDir)\images" SkipUnchangedFiles="false" Condition="Exists('images\icon.png')" />
+    <Copy SourceFiles="images\image1.png" DestinationFolder="$(DeployDir)\images" SkipUnchangedFiles="false" Condition="Exists('images\image1.png')" />
     <Message Importance="High" Text="Deployed $(AssemblyName) to $(DeployDir)" />
   </Target>
 
