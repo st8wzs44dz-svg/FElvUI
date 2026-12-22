@@ -6,6 +6,7 @@ using FElvUI.Modules.EnemyList;
 using FElvUI.Modules.NamePlates;
 using FElvUI.Modules.PartyList;
 using FElvUI.Modules.PlayerCastBar;
+using FElvUI.Modules.TargetCastBar;
 using FElvUI.Modules.UnitFrames;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -17,6 +18,7 @@ public sealed class GlobalThemeConfig
     public GlobalThemePreset ActivePreset { get; set; } = GlobalThemePreset.ClassicElvUi;
     public BarTextureStyle DefaultBarTexture { get; set; } = BarTextureStyle.Smooth;
     public JobColorScheme JobColorScheme { get; set; } = JobColorScheme.Standard;
+    public JobIconStyle JobIconStyle { get; set; } = JobIconStyle.FramedSquare;
     public bool DarkModeHealth { get; set; } = false;
     public Vector4 DarkHealthFillColor { get; set; } = new(0.165f, 0.178f, 0.205f, 1.0f);
     public float DefaultBorderThickness { get; set; } = 1f;
@@ -29,13 +31,17 @@ public sealed class GlobalThemeConfig
 
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 11;
+    public int Version { get; set; } = 17;
 
     public bool Enabled { get; set; } = true;
     public bool UnlockDragging { get; set; } = false;
 
+    public string ActivePresetName { get; set; } = "默认预设";
+    public List<UserPresetEntry> Presets { get; set; } = [];
+
     public GlobalThemeConfig Theme { get; set; } = new();
     public PlayerCastBarConfig PlayerCastBar { get; set; } = new();
+    public TargetCastBarConfig TargetCastBar { get; set; } = TargetCastBarConfig.CreateDefault();
 
     public UnitFrameConfig PlayerFrame { get; set; } = UnitFrameConfig.CreatePlayerDefault();
     public UnitFrameConfig TargetFrame { get; set; } = UnitFrameConfig.CreateTargetDefault();

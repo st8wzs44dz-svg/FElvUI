@@ -49,9 +49,12 @@ public sealed class UnitFrameConfig
     // Placement & HUD Layout Anchor
     public bool Enabled { get; set; } = true;
     public bool HideVanillaHud { get; set; } = true;
-    public bool AnchorToVanillaHud { get; set; } = true;
+    public bool AnchorToVanillaHud { get; set; } = false;
     public bool FollowVanillaHudScale { get; set; } = true;
     public bool PreviewInHudLayout { get; set; } = true;
+    public float NormX { get; set; } = 0.36f;
+    public float NormY { get; set; } = 0.68f;
+    public bool HasNormalizedPosition { get; set; } = false;
     public TargetVanillaAnchorMode TargetAnchorMode { get; set; } = TargetVanillaAnchorMode.AutoDetect;
     public float OffsetX { get; set; } = 0f;
     public float OffsetY { get; set; } = 0f;
@@ -109,6 +112,7 @@ public sealed class UnitFrameConfig
     // Typography (Native TextNodes)
     public UnitNamePosition NamePosition { get; set; } = UnitNamePosition.FloatingTop;
     public bool ShowName { get; set; } = true;
+    public bool ShowEnemyIcon { get; set; } = true;
     public bool ShowLevelAndJob { get; set; } = true;
     public CastFontChoice NameFont { get; set; } = CastFontChoice.Axis;
     public int NameFontSize { get; set; } = 13;
@@ -153,13 +157,16 @@ public sealed class UnitFrameConfig
     {
         X = 560f,
         Y = 780f,
-        Width = 250f,
+        Width = 260f,
         Height = 28f,
         ShowResourceBar = true,
+        ShowEnemyIcon = false,
         ResourceBarHeight = 5f,
         AutoCollapseNonMpJobs = true,
-        HpTextFormat = UnitHpTextFormat.CurrentAndPercent,
-        PercentDecimals = 0,
+        NameFontSize = 13,
+        HpFontSize = 13,
+        HpTextFormat = UnitHpTextFormat.AbbreviatedAndPercent,
+        PercentDecimals = 1,
         ShowDistance = false,
         ShowTargetOfTarget = false,
         ShowThresholdTicks = false,
@@ -169,13 +176,17 @@ public sealed class UnitFrameConfig
 
     public static UnitFrameConfig CreateTargetDefault() => new()
     {
+        NormX = 0.64f,
+        NormY = 0.68f,
         X = 1110f,
         Y = 780f,
-        Width = 270f,
-        Height = 30f,
+        Width = 260f,
+        Height = 28f,
         ShowResourceBar = false,
-        ResourceBarHeight = 4f,
+        ResourceBarHeight = 5f,
         AutoCollapseNonMpJobs = true,
+        NameFontSize = 13,
+        HpFontSize = 13,
         HpTextFormat = UnitHpTextFormat.AbbreviatedAndPercent,
         PercentDecimals = 1,
         ShowDistance = true,
@@ -188,8 +199,32 @@ public sealed class UnitFrameConfig
         ShowEmbeddedCastBar = false,
     };
 
+    public void CopyLayoutAndTypographyFrom(UnitFrameConfig src)
+    {
+        Width = src.Width;
+        Height = src.Height;
+        Scale = src.Scale;
+        FollowVanillaHudScale = src.FollowVanillaHudScale;
+        BorderThickness = src.BorderThickness;
+        ShowResourceBar = src.ShowResourceBar;
+        ResourceBarHeight = src.ResourceBarHeight;
+        AutoCollapseNonMpJobs = src.AutoCollapseNonMpJobs;
+        NamePosition = src.NamePosition;
+        ShowLevelAndJob = src.ShowLevelAndJob;
+        NameFont = src.NameFont;
+        NameFontSize = src.NameFontSize;
+        HpFont = src.HpFont;
+        HpFontSize = src.HpFontSize;
+        HpTextFormat = src.HpTextFormat;
+        PercentDecimals = src.PercentDecimals;
+        ShowShieldPercentInHpText = src.ShowShieldPercentInHpText;
+        OverlayLayer = src.OverlayLayer;
+    }
+
     public static UnitFrameConfig CreateFocusDefault() => new()
     {
+        NormX = 0.76f,
+        NormY = 0.44f,
         X = 1140f,
         Y = 660f,
         Width = 210f,

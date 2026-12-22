@@ -15,6 +15,7 @@ using KamiToolKit.Extensions;
 using KamiToolKit.Nodes;
 using KamiToolKit.Overlay.UiOverlay;
 using KamiToolKit.Premade.Node;
+using KamiToolKit.Premade.Node.Simple;
 using KtkContextMenu = KamiToolKit.ContextMenu.ContextMenu;
 
 namespace FElvUI.Modules.UnitFrames;
@@ -53,6 +54,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
     private readonly BackgroundImageNode _resDivider;
     private readonly BackgroundImageNode _resBg;
     private readonly TextureImageNode    _resFill;
+    private readonly SimpleImageNode     _enemyIcon;
     private readonly TextNode            _nameText;
     private readonly TextNode            _hpText;
     private readonly TextNode            _rightMetaText;
@@ -84,6 +86,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
     private bool _isHovering;
     private bool _lastCollisionEnabled;
     private bool _lastAllowPluginDrag;
+    private bool _lastGlobalEditMode;
     private bool _loggedFirstAnchor;
     private bool _lastLoggedHudOpen;
 
@@ -91,6 +94,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
     private Texture* _boundResTex;
     private Texture* _boundTotTex;
     private Texture* _boundCastTex;
+    private uint _loadedEnemyIconId;
 
     private uint _lastNameFs;
     private FontType _lastNameFt;
@@ -130,7 +134,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
 
         Position = new Vector2(MathF.Round(cfg.X), MathF.Round(cfg.Y));
         Size = new Vector2(MathF.Round(cfg.Width), MathF.Round(cfg.Height));
-        IsVisible = false;
+        VanillaHudAnchor.SetOverlayVisible(this, false);
 
         _outerBorder = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = true };
         _outerBorder.AttachNode(this, NodePosition.AsLastChild);
@@ -165,6 +169,10 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
 
         _resFill = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, IsVisible = false };
         _resFill.AttachNode(this, NodePosition.AsLastChild);
+
+        _enemyIcon = new SimpleImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
+        _enemyIcon.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _enemyIcon.AttachNode(this, NodePosition.AsLastChild);
 
         _lastNameFt = UnitFrameConfig.ToFontType(cfg.NameFont);
         _lastNameFs = (uint)Math.Clamp(cfg.NameFontSize, 8, 36);
@@ -319,11 +327,13 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
         in UnitFrameSnapshot snap,
         bool unlockDragging,
         in VanillaHudRect vanillaAnchor,
-        string resolvedAnchorName)
+        string resolvedAnchorName,
+        bool isGlobalEditMode = false)
     {
         bool anchoredMode = _cfg.AnchorToVanillaHud && vanillaAnchor.Valid;
-        bool allowPluginDrag = unlockDragging && !anchoredMode;
-        bool wantCollision = allowPluginDrag || (_cfg.EnableInteraction && !(vanillaAnchor.IsHudLayoutOpen && anchoredMode));
+        bool allowPluginDrag = unlockDragging && !anchoredMode && !isGlobalEditMode;
+        _lastGlobalEditMode = isGlobalEditMode;
+        bool wantCollision = !isGlobalEditMode && (allowPluginDrag || (_cfg.EnableInteraction && !(vanillaAnchor.IsHudLayoutOpen && anchoredMode)));
 
         if (allowPluginDrag != _lastAllowPluginDrag)
         {
@@ -346,13 +356,13 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
             _currentObject = null;
             _currentTotObject = null;
             _totActive = false;
-            IsVisible = false;
+            VanillaHudAnchor.SetOverlayVisible(this, false);
             return;
         }
 
         _currentObject = snap.ObjectPtr;
         _currentTotObject = snap.TotObjectPtr;
-        IsVisible = true;
+        VanillaHudAnchor.SetOverlayVisible(this, true);
 
         EnsureTexturesBound();
 
@@ -365,7 +375,10 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
         }
         else
         {
-            scale = Math.Clamp(_cfg.Scale <= 0.01f ? 1f : _cfg.Scale, 0.50f, 2.50f);
+            float baseScale = _cfg.FollowVanillaHudScale
+                ? (VanillaHudAnchor.GetGlobalUiScale() / parentScale)
+                : 1f;
+            scale = Math.Clamp(baseScale * (_cfg.Scale <= 0.01f ? 1f : _cfg.Scale), 0.40f, 3.00f);
         }
         _currentScale = scale;
 
@@ -392,7 +405,10 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
         }
         else if (!allowPluginDrag)
         {
-            Position = new Vector2(MathF.Round(_cfg.X), MathF.Round(_cfg.Y));
+            VanillaHudAnchor.GetViewportSize(out float vpW, out float vpH);
+            Position = new Vector2(
+                MathF.Round((_cfg.NormX * vpW) / parentScale - totalW * 0.5f),
+                MathF.Round((_cfg.NormY * vpH) / parentScale - totalH * 0.5f));
         }
 
         // Border alert color priority: WalkingDead > Invuln > Low-HP > Default Border
@@ -539,8 +555,8 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
 
         // Typography (FloatingTop = 方案 B default, InsideBar = 方案 A optional)
         float padX = MathF.Round(6f * scale);
-        uint nameFs = (uint)Math.Clamp(MathF.Round(_cfg.NameFontSize * scale), 8f, 36f);
-        uint hpFs = (uint)Math.Clamp(MathF.Round(_cfg.HpFontSize * scale), 8f, 36f);
+        uint nameFs = (uint)Math.Clamp(MathF.Round(_cfg.NameFontSize * scale), 6f, 64f);
+        uint hpFs = (uint)Math.Clamp(MathF.Round(_cfg.HpFontSize * scale), 6f, 64f);
         FontType nameFt = UnitFrameConfig.ToFontType(_cfg.NameFont);
         FontType hpFt = UnitFrameConfig.ToFontType(_cfg.HpFont);
 
@@ -549,12 +565,13 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
         // Right-top floating metadata (Distance + Invuln label)
         string metaStr = BuildRightMetaString(snap, out Vector4 metaColor);
         bool showMeta = !string.IsNullOrEmpty(metaStr);
+        float mBoxW = 0f;
         if (showMeta)
         {
-            uint mFs = (uint)Math.Clamp(MathF.Round(11f * scale), 8f, 24f);
+            uint mFs = (uint)Math.Clamp(MathF.Round(11f * scale), 6f, 40f);
             if (mFs != _lastMetaFs) { _lastMetaFs = mFs; _rightMetaText.FontSize = mFs; }
             _rightMetaText.TextColor = metaColor;
-            float mBoxW = MathF.Round(110f * scale);
+            mBoxW = UiTextLayoutHelper.EstimateTextWidth(metaStr, mFs, 8f * scale, 24f * scale, totalW * 0.48f);
             float mBoxH = mFs + 4f;
             _rightMetaText.IsVisible = true;
             _rightMetaText.Position = new Vector2(MathF.Round(totalW - mBoxW - 1f), MathF.Round(-mBoxH - 1f));
@@ -570,6 +587,12 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
             _rightMetaText.IsVisible = false;
         }
 
+        string hpStr = _cfg.ShowHpText ? FormatHpText(snap) : string.Empty;
+        bool showHp = !string.IsNullOrEmpty(hpStr);
+        float hpBoxW = showHp
+            ? UiTextLayoutHelper.EstimateTextWidth(hpStr, hpFs, 8f * scale, 30f * scale, floating ? (innerW - padX * 2f) : (innerW * 0.60f))
+            : 0f;
+
         // Name Text
         if (_cfg.ShowName)
         {
@@ -580,11 +603,32 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
 
             string displayName = FormatDisplayName(snap);
             float nameBoxH = floating ? (nameFs + 4f) : MathF.Max(hpH, nameFs + 4f);
-            float metaReserve = (floating && showMeta) ? MathF.Round(88f * scale) : 0f;
-            float insideHpReserve = (!floating && _cfg.ShowHpText) ? MathF.Min(innerW * 0.56f, MathF.Round(135f * scale)) : 0f;
+            float metaReserve = (floating && showMeta) ? mBoxW : 0f;
+            float insideHpReserve = (!floating && showHp) ? hpBoxW : 0f;
             float nameW = MathF.Max(28f, floating ? (totalW - metaReserve - 2f) : (innerW - padX * 2f - insideHpReserve - 4f));
             float nameX = floating ? 1f : (innerX + padX);
             float nameY = floating ? MathF.Round(-nameBoxH - 1f) : MathF.Round(innerY + (hpH - nameBoxH) * 0.5f);
+
+            bool showEnemyIcon = _cfg.ShowEnemyIcon && snap.IsHostile && snap.EnemyIconId > 0;
+            if (showEnemyIcon)
+            {
+                if (_loadedEnemyIconId != snap.EnemyIconId)
+                {
+                    _loadedEnemyIconId = snap.EnemyIconId;
+                    _enemyIcon.LoadIcon(snap.EnemyIconId);
+                }
+                float iconSz = MathF.Max(12f, MathF.Round(nameFs * 1.32f));
+                float iconGap = MathF.Round(2f * scale);
+                _enemyIcon.IsVisible = true;
+                _enemyIcon.Position = new Vector2(nameX, MathF.Round(nameY + (nameBoxH - iconSz) * 0.5f));
+                _enemyIcon.Size = new Vector2(iconSz, iconSz);
+                nameX += iconSz + iconGap;
+                nameW = MathF.Max(24f, nameW - iconSz - iconGap);
+            }
+            else
+            {
+                _enemyIcon.IsVisible = false;
+            }
 
             _nameText.IsVisible = true;
             _nameText.Position = new Vector2(nameX, nameY);
@@ -597,19 +641,18 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
         }
         else
         {
+            _enemyIcon.IsVisible = false;
             _nameText.IsVisible = false;
         }
 
         // HP Text
-        if (_cfg.ShowHpText)
+        if (showHp)
         {
             if (hpFt != _lastHpFt) { _lastHpFt = hpFt; _hpText.FontType = hpFt; }
             if (hpFs != _lastHpFs) { _lastHpFs = hpFs; _hpText.FontSize = hpFs; }
             _hpText.TextColor = _cfg.HpColor;
             _hpText.TextOutlineColor = _cfg.HpOutlineColor;
 
-            string hpStr = FormatHpText(snap);
-            float hpBoxW = MathF.Min(innerW - padX * 2f, floating ? innerW - padX * 2f : MathF.Round(150f * scale));
             float hpBoxH = MathF.Max(hpH, hpFs + 4f);
             float hpY = MathF.Round(innerY + (hpH - hpBoxH) * 0.5f);
 
@@ -677,7 +720,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
         _totFill.Size = new Vector2(fW, inH);
         _totFill.Color = snap.TotIsHostile ? _cfg.HostileColor : JobPalette.GetJobColor(snap.TotJobId);
 
-        uint tFs = (uint)Math.Clamp(MathF.Round(10f * scale), 7f, 18f);
+        uint tFs = (uint)Math.Clamp(MathF.Round(10f * scale), 6f, 40f);
         if (tFs != _lastTotFs) { _lastTotFs = tFs; _totNameText.FontSize = tFs; }
         float tBoxH = MathF.Max(inH, tFs + 2f);
         _totNameText.IsVisible = true;
@@ -725,7 +768,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
         _castFill.Size = new Vector2(fW, ch);
         _castFill.Color = snap.CastInterruptible ? _cfg.EmbeddedCastInterruptibleColor : _cfg.EmbeddedCastBarColor;
 
-        uint cFs = (uint)Math.Clamp(MathF.Round(10f * scale), 8f, 18f);
+        uint cFs = (uint)Math.Clamp(MathF.Round(10f * scale), 6f, 40f);
         if (cFs != _lastCastFs) { _lastCastFs = cFs; _castText.FontSize = cFs; }
         string cStr = $"{snap.CastName}  {snap.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture)}";
         float cBoxH = cFs + 4f;
@@ -865,7 +908,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
 
     private void OnMouseDownEvent(AtkEventListener* thisPtr, AtkEventType eventType, int eventParam, AtkEvent* atkEvent, AtkEventData* atkEventData)
     {
-        if (_lastAllowPluginDrag || !_cfg.EnableInteraction || atkEventData == null) return;
+        if (_lastGlobalEditMode || _lastAllowPluginDrag || !_cfg.EnableInteraction || atkEventData == null) return;
         ref var data = ref *atkEventData;
         if (data.IsLeftClick)
         {
@@ -883,7 +926,7 @@ internal sealed unsafe class ElvUnitFrameNode : OverlayNode
     {
         if (!_rightPressed) return;
         _rightPressed = false;
-        if (_lastAllowPluginDrag || !_cfg.EnableNativeContextMenu || atkEventData == null) return;
+        if (_lastGlobalEditMode || _lastAllowPluginDrag || !_cfg.EnableNativeContextMenu || atkEventData == null) return;
 
         ref var data = ref *atkEventData;
         if (Vector2.Distance(data.MousePosition, _rightDownPos) > 6f) return;

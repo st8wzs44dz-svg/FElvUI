@@ -39,14 +39,40 @@ public enum EnemyPreviewMode
     Raid8 = 2,
 }
 
+public enum EnemyThreatIndicatorStyle
+{
+    MinimalStrip = 0,     // 左侧 4px 极简仇恨竖条（默认）
+    NativeShapeIcon = 1,  // 游戏原生方块 / 倒三角 / 正三角 / 圆形图标
+    LetterBadgeColor = 2, // A~G 编号徽章一体仇恨染色
+    PercentBadge = 3,     // 传统百分比数字小槽
+    Hidden = 4,           // 隐藏仇恨提示
+}
+
+public enum EnemyLetterStyle
+{
+    BadgeSlot = 0,    // 左侧独立 A~G 编号槽（默认）
+    InlinePrefix = 1, // 名称前缀 [A]
+    Hidden = 2,       // 隐藏编号
+}
+
+public enum EnemyCastBarPlacement
+{
+    BelowBar = 0,     // 血条下方清晰展开（默认）
+    OutsideRight = 1, // 血条右侧外置大条（零行跳动）
+    OutsideLeft = 2,  // 血条左侧外置大条（零行跳动）
+}
+
 public sealed class EnemyListConfig
 {
     // General & Placement
     public bool Enabled { get; set; } = true;
     public bool HideVanillaEnemyList { get; set; } = true;
-    public bool AnchorToVanillaHud { get; set; } = true;
+    public bool AnchorToVanillaHud { get; set; } = false;
     public bool FollowVanillaHudScale { get; set; } = true;
     public bool PreviewInHudLayout { get; set; } = true;
+    public float NormX { get; set; } = 0.04f;
+    public float NormY { get; set; } = 0.56f;
+    public bool HasNormalizedPosition { get; set; } = false;
 
     public float OffsetX { get; set; } = 0f;
     public float OffsetY { get; set; } = 0f;
@@ -58,7 +84,7 @@ public sealed class EnemyListConfig
     // Layout & Dimensions
     public EnemyLayoutDirection LayoutDirection { get; set; } = EnemyLayoutDirection.VerticalDown;
     public int MaxEnemies { get; set; } = 8;
-    public float RowWidth { get; set; } = 186f;
+    public float RowWidth { get; set; } = 200f;
     public float RowHeight { get; set; } = 26f;
     public float RowSpacing { get; set; } = 4f;
 
@@ -85,7 +111,11 @@ public sealed class EnemyListConfig
     public bool ShowFocusTag { get; set; } = true;
     public Vector4 FocusTagColor { get; set; } = new(0.98f, 0.82f, 0.28f, 1.0f);
 
-    // Enmity / Threat Slot & Tank Inversion Alert
+    // Enmity / Threat Indicator & Native A~G Letters
+    public EnemyThreatIndicatorStyle ThreatIndicatorStyle { get; set; } = EnemyThreatIndicatorStyle.MinimalStrip;
+    public EnemyLetterStyle LetterStyle { get; set; } = EnemyLetterStyle.BadgeSlot;
+    public Vector4 LetterBadgeBgColor { get; set; } = new(0.110f, 0.120f, 0.150f, 0.94f);
+    public Vector4 LetterBadgeTextColor { get; set; } = new(0.960f, 0.970f, 0.990f, 1.0f);
     public bool ShowEnmitySlot { get; set; } = true;
     public bool ShowEnmityPercent { get; set; } = true;
     public bool InvertEnmityForTank { get; set; } = true;
@@ -97,13 +127,17 @@ public sealed class EnemyListConfig
     public Vector4 TankSecureColor { get; set; } = new(0.240f, 0.740f, 0.580f, 1.0f);
     public Vector4 TankLostColor { get; set; } = new(0.950f, 0.200f, 0.220f, 1.0f);
 
-    // Embedded Per-Row Castbar & Interruptible Alert
+    // Clear Enemy Castbar & Interruptible Alert
     public bool ShowCastBar { get; set; } = true;
-    public float CastBarHeight { get; set; } = 11f;
+    public EnemyCastBarPlacement CastBarPlacement { get; set; } = EnemyCastBarPlacement.BelowBar;
+    public bool ShowCastIcon { get; set; } = true;
+    public float CastBarHeight { get; set; } = 17f;
+    public float CastBarOutsideWidth { get; set; } = 144f;
+    public float CastBarOutsideGap { get; set; } = 4f;
     public Vector4 CastBarColor { get; set; } = new(0.851f, 0.541f, 0.169f, 1.0f);
     public Vector4 InterruptibleCastColor { get; set; } = new(0.960f, 0.200f, 0.260f, 1.0f);
     public bool InterruptibleBorderAlert { get; set; } = true;
-    public int CastFontSize { get; set; } = 9;
+    public int CastFontSize { get; set; } = 11;
 
     // Own DoTs & Key Raid Mitigations (up to 3 slots)
     public bool ShowStatusIcons { get; set; } = true;
@@ -126,7 +160,7 @@ public sealed class EnemyListConfig
     public Vector4 HpColor { get; set; } = Vector4.One;
     public Vector4 TextOutlineColor { get; set; } = new(0f, 0f, 0f, 0.95f);
     public EnemyHpTextMode HpTextMode { get; set; } = EnemyHpTextMode.PercentOnly;
-    public int MaxNameChars { get; set; } = 14;
+    public int MaxNameChars { get; set; } = 0;
 
     // Interaction
     public bool EnableInteraction { get; set; } = true;

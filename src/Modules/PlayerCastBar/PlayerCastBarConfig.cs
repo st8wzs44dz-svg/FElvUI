@@ -46,6 +46,10 @@ public enum CastFontChoice
 {
     Axis = 0,
     MiedingerMed = 1,
+    Miedinger = 2,
+    TrumpGothic = 3,
+    Jupiter = 4,
+    JupiterLarge = 5,
 }
 
 public sealed class PlayerCastBarConfig
@@ -53,9 +57,12 @@ public sealed class PlayerCastBarConfig
     // General & Placement
     public bool Enabled { get; set; } = true;
     public bool HideVanillaCastBar { get; set; } = true;
-    public bool AnchorToVanillaHud { get; set; } = true;
+    public bool AnchorToVanillaHud { get; set; } = false;
     public bool FollowVanillaHudScale { get; set; } = true;
     public bool PreviewInHudLayout { get; set; } = true;
+    public float NormX { get; set; } = 0.50f;
+    public float NormY { get; set; } = 0.72f;
+    public bool HasNormalizedPosition { get; set; } = false;
     public float OffsetX { get; set; } = 0f;
     public float OffsetY { get; set; } = 0f;
     public float X { get; set; } = 820f;
@@ -148,10 +155,24 @@ public sealed class PlayerCastBarConfig
         2502, // 梦幻连击 (Phantom Flurry)
     ];
 
+    public static readonly string[] FontChoiceLabels =
+    [
+        "游戏字体",
+        "数字中粗字体",
+        "数字常规字体",
+        "标题窄体",
+        "衬线艺术体",
+        "大号衬线体",
+    ];
+
     public static FontType ToFontType(CastFontChoice choice) => choice switch
     {
         CastFontChoice.MiedingerMed => FontType.MiedingerMed,
-        _ => FontType.Axis,
+        CastFontChoice.Miedinger    => FontType.Miedinger,
+        CastFontChoice.TrumpGothic  => FontType.TrumpGothic,
+        CastFontChoice.Jupiter      => FontType.Jupiter,
+        CastFontChoice.JupiterLarge => FontType.JupiterLarge,
+        _                           => FontType.Axis,
     };
 
     public static PlayerCastBarConfig CreateDefault() => new();

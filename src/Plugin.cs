@@ -12,6 +12,7 @@ using FElvUI.Modules.EnemyList;
 using FElvUI.Modules.NamePlates;
 using FElvUI.Modules.PartyList;
 using FElvUI.Modules.PlayerCastBar;
+using FElvUI.Modules.TargetCastBar;
 using FElvUI.Modules.UnitFrames;
 using FElvUI.Ui;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
@@ -48,6 +49,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private readonly LatencyTracker _latencyTracker = new();
     private readonly OverlayController _overlayController;
     private readonly List<IUiRedrawModule> _modules = new();
+    private readonly GlobalEditSession _editSession;
+    private readonly GlobalEditOverlayWindow _editOverlayWindow;
+    private readonly GlobalEditConsoleWindow _editConsoleWindow;
+    private readonly ModuleInspectorWindow _inspectorWindow;
+    private readonly PresetShareModal _shareModal;
     private readonly MainConfigWindow _configWindow;
 
     private readonly Stopwatch _frameSw = Stopwatch.StartNew();
@@ -162,10 +168,110 @@ public sealed unsafe class Plugin : IDalamudPlugin
             Log.Information("[FElvUI] Migrated configuration to v11 (added PartyList castbars sharing bottom MP slot).");
         }
 
+        if (_cfg.Version < 12)
+        {
+            _cfg.EnemyList ??= EnemyListConfig.CreateDefault();
+            _cfg.EnemyList.RowWidth = MathF.Max(_cfg.EnemyList.RowWidth, 200f);
+            _cfg.EnemyList.ThreatIndicatorStyle = EnemyThreatIndicatorStyle.MinimalStrip;
+            _cfg.EnemyList.LetterStyle = EnemyLetterStyle.BadgeSlot;
+            _cfg.EnemyList.CastBarPlacement = EnemyCastBarPlacement.BelowBar;
+            _cfg.EnemyList.ShowCastIcon = true;
+            _cfg.EnemyList.CastBarHeight = 17f;
+            _cfg.EnemyList.CastFontSize = 11;
+            _cfg.Version = 12;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v12 (redesigned EnemyList with A~G letters, compact threat, and clear castbars).");
+        }
+
+        if (_cfg.Version < 13)
+        {
+            _cfg.NamePlates ??= NamePlateConfig.CreateDefault();
+            _cfg.NamePlates.LayoutStyle = NamePlateLayoutStyle.FloatingHeader;
+            _cfg.NamePlates.HpTextMode = NamePlateHpTextMode.ValueAndPercentParen;
+            _cfg.NamePlates.Width = 172f;
+            _cfg.NamePlates.Height = 12f;
+            _cfg.NamePlates.HpFontSize = 11;
+            _cfg.NamePlates.StatusIconSize = 20f;
+            _cfg.NamePlates.StatusIconGap = 2f;
+            _cfg.NamePlates.ShowTargetLetter = true;
+            _cfg.Version = 13;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v13 (FloatingHeader NamePlates + native boxed A~G letters).");
+        }
+
+        if (_cfg.Version < 14)
+        {
+            _cfg.PartyList ??= PartyListConfig.CreateDefault();
+            if (_cfg.PartyList.JobIconCrop < 0.10f)
+                _cfg.PartyList.JobIconCrop = 0.11f;
+            var eOther = _cfg.PartyList.EnmityOtherColor;
+            if (MathF.Abs(eOther.X - 0.580f) < 0.02f && MathF.Abs(eOther.Y - 0.639f) < 0.02f)
+                _cfg.PartyList.EnmityOtherColor = new System.Numerics.Vector4(0.945f, 0.961f, 0.980f, 1.0f);
+            _cfg.Version = 14;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v14 (shield-contour status glow, PartyList icon crop & crisp enmity badge, native TargetSuffix A~Z letters).");
+        }
+
+        if (_cfg.Version < 15)
+        {
+            _cfg.TargetCastBar ??= TargetCastBarConfig.CreateDefault();
+            var activePreset = ThemePresetCatalog.GetPreset(_cfg.Theme.ActivePreset);
+            ThemePresetCatalog.ApplyToTargetCastBar(_cfg.TargetCastBar, activePreset, _cfg.Theme.ApplyBorderThicknessOnPreset);
+            if (_cfg.PartyList.MaxNameChars == 12)
+                _cfg.PartyList.MaxNameChars = 0;
+            if (_cfg.EnemyList.MaxNameChars == 14)
+                _cfg.EnemyList.MaxNameChars = 0;
+            _cfg.Version = 15;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v15 (added TargetCastBar module, dynamic anti-truncation, expanded 6-font & size ranges).");
+        }
+
+        if (_cfg.Version < 16)
+        {
+            _cfg.NamePlates ??= NamePlateConfig.CreateDefault();
+            _cfg.NamePlates.EnableEnemyPlates = true;
+            _cfg.NamePlates.EnableFriendlyPartyPlates = true;
+            _cfg.NamePlates.OnlyInCombat = true;
+            _cfg.NamePlates.FriendlyStyle = FriendlyNamePlateStyle.NameOnlySmartBar;
+            _cfg.Version = 16;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v16 (combat-only NamePlates default + ElvUI Friendly Party NamePlates).");
+        }
+
+        if (_cfg.Version < 17)
+        {
+            // One-time rescue if an earlier test pushed any native HUD entry outside [0%, 100%]
+            VanillaHudLayoutSync.RescueOutOfBoundsVanillaEntries(Log);
+
+            _cfg.PlayerCastBar.AnchorToVanillaHud = false;
+            _cfg.PlayerCastBar.HasNormalizedPosition = false;
+            _cfg.TargetCastBar.AnchorToVanillaHud = false;
+            _cfg.TargetCastBar.HasNormalizedPosition = false;
+            _cfg.PlayerFrame.AnchorToVanillaHud = false;
+            _cfg.PlayerFrame.HasNormalizedPosition = false;
+            _cfg.TargetFrame.AnchorToVanillaHud = false;
+            _cfg.TargetFrame.HasNormalizedPosition = false;
+            _cfg.FocusFrame.AnchorToVanillaHud = false;
+            _cfg.FocusFrame.HasNormalizedPosition = false;
+            _cfg.PartyList.AnchorToVanillaHud = false;
+            _cfg.PartyList.HasNormalizedPosition = false;
+            _cfg.EnemyList.AnchorToVanillaHud = false;
+            _cfg.EnemyList.HasNormalizedPosition = false;
+            _cfg.Version = 17;
+            migrated = true;
+            Log.Information("[FElvUI] Migrated configuration to v17 (fully decoupled normalized FElvUI layout; zero writes to native ADDON.DAT).");
+        }
+        else
+        {
+            // Safety guard on startup: leaves all healthy native HUD entries untouched.
+            VanillaHudLayoutSync.RescueOutOfBoundsVanillaEntries(Log);
+        }
+
         if (migrated)
             PluginInterface.SavePluginConfig(_cfg);
 
         JobPalette.ActiveScheme = _cfg.Theme.JobColorScheme;
+        PresetManager.EnsureInitialized(_cfg);
 
         KamiToolKitLibrary.Initialize(PluginInterface, "FElvUI");
 
@@ -188,6 +294,19 @@ public sealed unsafe class Plugin : IDalamudPlugin
         playerCastBarModule.Initialize(_overlayController);
         _modules.Add(playerCastBarModule);
 
+        NamePlateModule? namePlateModule = null;
+        var targetCastBarModule = new TargetCastBarModule(
+            _cfg.TargetCastBar,
+            _textureLibrary,
+            _addonHider,
+            ObjectTable,
+            _metadataResolver,
+            Log,
+            RequestSaveConfig,
+            () => namePlateModule?.WantsHideVanillaHudCastBar == true);
+        targetCastBarModule.Initialize(_overlayController);
+        _modules.Add(targetCastBarModule);
+
         var playerFrameModule = new UnitFrameModule(
             UnitFrameKind.Player,
             _cfg.PlayerFrame,
@@ -197,7 +316,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
             _metadataResolver,
             Log,
             RequestSaveConfig,
-            openSettings);
+            openSettings,
+            peerConfig: _cfg.TargetFrame);
         playerFrameModule.Initialize(_overlayController);
         _modules.Add(playerFrameModule);
 
@@ -210,7 +330,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
             _metadataResolver,
             Log,
             RequestSaveConfig,
-            openSettings);
+            openSettings,
+            peerConfig: _cfg.PlayerFrame);
         targetFrameModule.Initialize(_overlayController);
         _modules.Add(targetFrameModule);
 
@@ -249,28 +370,76 @@ public sealed unsafe class Plugin : IDalamudPlugin
         enemyListModule.Initialize(_overlayController);
         _modules.Add(enemyListModule);
 
-        var namePlateModule = new NamePlateModule(
+        namePlateModule = new NamePlateModule(
             _cfg.NamePlates,
             _textureLibrary,
             _addonHider,
             ObjectTable,
             _metadataResolver,
             Log,
-            RequestSaveConfig);
+            RequestSaveConfig,
+            () => targetCastBarModule.WantsHideVanillaHudCastBar);
         namePlateModule.Initialize(_overlayController);
         _modules.Add(namePlateModule);
+
+        _editSession = new GlobalEditSession(
+            _cfg,
+            _modules,
+            Log,
+            SaveConfigImmediate,
+            ClearDeferredSave);
+
+        _shareModal = new PresetShareModal(
+            _cfg,
+            _editSession,
+            SaveConfigImmediate);
+
+        _editOverlayWindow = new GlobalEditOverlayWindow(
+            _modules,
+            _editSession);
+
+        _inspectorWindow = new ModuleInspectorWindow(_cfg, _editSession);
+
+        _editConsoleWindow = new GlobalEditConsoleWindow(
+            _cfg,
+            _modules,
+            _editSession,
+            _shareModal);
 
         _configWindow = new MainConfigWindow(
             _cfg,
             _modules,
-            playerCastBarModule,
+            _editSession,
+            _shareModal,
             _latencyTracker,
-            RequestSaveConfig);
-        _windowSystem.AddWindow(_configWindow);
+            RequestSaveConfig,
+            SaveConfigImmediate);
 
-        CommandManager.AddHandler(CommandName, new CommandInfo((_, _) => _configWindow.Toggle())
+        _editSession.SetMainWindowOpen = open => _configWindow.IsOpen = open;
+        _editSession.SetInspectorOpen = open => _inspectorWindow.IsOpen = open;
+        _editSession.SetEditWindowsOpen = open =>
         {
-            HelpMessage = "打开或关闭 FElvUI 系统界面重绘设置",
+            _editOverlayWindow.IsOpen = open;
+            _editConsoleWindow.IsOpen = open;
+            if (open)
+                _editConsoleWindow.ResetPosition();
+            else
+            {
+                _inspectorWindow.IsOpen = false;
+                _shareModal.IsOpen = false;
+            }
+        };
+
+        // Add overlay BEFORE floating inspector/console/share modal so z-order stays clean.
+        _windowSystem.AddWindow(_editOverlayWindow);
+        _windowSystem.AddWindow(_configWindow);
+        _windowSystem.AddWindow(_inspectorWindow);
+        _windowSystem.AddWindow(_editConsoleWindow);
+        _windowSystem.AddWindow(_shareModal);
+
+        CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "打开 FElvUI 设置，使用 /felvui edit 进入全局编辑模式",
         });
 
         PluginInterface.UiBuilder.Draw += _windowSystem.Draw;
@@ -279,31 +448,77 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         Framework.Update += OnFrameworkUpdate;
 
-        Log.Information("[FElvUI] Initialized (CastBar + Player/Target/Focus UnitFrames + PartyList + EnemyList + NamePlates + Global Themes).");
+        Log.Information("[FElvUI] Initialized (CastBar + TargetCastBar + Player/Target/Focus UnitFrames + PartyList + EnemyList + NamePlates + Global Themes).");
     }
 
-    private void OnOpenConfigUi() => _configWindow.IsOpen = true;
-    private void OnOpenMainUi() => _configWindow.Toggle();
+    private void OnCommand(string command, string args)
+    {
+        string trimmed = args.Trim().ToLowerInvariant();
+        if (trimmed is "edit" or "move" or "preview")
+        {
+            if (_editSession.IsActive)
+                _editSession.Cancel();
+            else
+                _editSession.Enter(restoreMainWindowOnExit: false);
+            return;
+        }
+
+        if (_editSession.IsActive)
+        {
+            _editConsoleWindow.IsOpen = true;
+            return;
+        }
+        _configWindow.Toggle();
+    }
+
+    private void OnOpenConfigUi()
+    {
+        if (_editSession.IsActive) { _editConsoleWindow.IsOpen = true; return; }
+        _configWindow.IsOpen = true;
+    }
+
+    private void OnOpenMainUi()
+    {
+        if (_editSession.IsActive) { _editConsoleWindow.IsOpen = true; return; }
+        _configWindow.Toggle();
+    }
 
     private void RequestSaveConfig()
     {
+        if (_editSession.IsActive)
+        {
+            _editSession.HasUnsavedChanges = true;
+            return;
+        }
         _savePending = true;
         _saveDebounceSw.Restart();
     }
 
-    private void FlushSaveConfig()
+    private void ClearDeferredSave()
     {
-        if (!_savePending) return;
+        _savePending = false;
+        _saveDebounceSw.Stop();
+    }
+
+    private void SaveConfigImmediate()
+    {
         _savePending = false;
         _saveDebounceSw.Stop();
         try
         {
+            PresetManager.SyncActivePresetFromLive(_cfg);
             PluginInterface.SavePluginConfig(_cfg);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "[FElvUI] Failed to save plugin configuration.");
         }
+    }
+
+    private void FlushSaveConfig()
+    {
+        if (!_savePending || _editSession.IsActive) return;
+        SaveConfigImmediate();
     }
 
     private void OnFrameworkUpdate(IFramework framework)
@@ -367,7 +582,10 @@ public sealed unsafe class Plugin : IDalamudPlugin
             isHudLayoutOpen: isHudLayoutOpen,
             jobId: jobId,
             measuredLatencyMs: _latencyTracker.MeasuredLatencyMs,
-            hasMeasuredLatency: _latencyTracker.HasSample);
+            hasMeasuredLatency: _latencyTracker.HasSample,
+            territoryType: isLoggedIn ? (ushort)ClientState.TerritoryType : (ushort)0,
+            isGlobalEditMode: _editSession.IsActive,
+            pluginEnabled: _cfg.Enabled);
 
         foreach (var module in _modules)
         {
@@ -381,6 +599,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
     {
         if (_disposed) return;
         _disposed = true;
+
+        if (_editSession.IsActive)
+            _editSession.Cancel(silent: true);
 
         FlushSaveConfig();
 

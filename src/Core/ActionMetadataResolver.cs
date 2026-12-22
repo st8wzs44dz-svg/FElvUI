@@ -125,6 +125,20 @@ internal sealed unsafe class ActionMetadataResolver
         return detail.IconId + (uint)(stacks - 1);
     }
 
+    /// <summary>
+    /// Converts ASCII "A".."Z" into FFXIV's native boxed special-font glyph (SeIconChar.BoxedLetterA..Z, U+E071..U+E08A).
+    /// </summary>
+    public static string ToBoxedLetterGlyph(string letter)
+    {
+        if (string.IsNullOrEmpty(letter)) return string.Empty;
+        char c = letter[0];
+        if (c is >= 'A' and <= 'Z')
+            return ((char)(0xE071 + (c - 'A'))).ToString();
+        if (c is >= 'a' and <= 'z')
+            return ((char)(0xE071 + (c - 'a'))).ToString();
+        return letter;
+    }
+
     public static byte[] BuildStatusTooltipBytes(string name, string description, bool canDispel)
     {
         if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(description))

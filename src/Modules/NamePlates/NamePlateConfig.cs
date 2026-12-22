@@ -12,12 +12,19 @@ public enum NamePlateColorMode
     HostileFlat = 1, // 统一敌对色 / 暗黑血条模式
 }
 
+public enum NamePlateLayoutStyle
+{
+    FloatingHeader = 0,  // 悬浮双端对齐（默认：左名+特殊编号 / 右血量，图标左对齐，干净血条）
+    CenteredClassic = 1, // 居中经典（居中名 + 血条内文字 + 居中图标）
+}
+
 public enum NamePlateHpTextMode
 {
-    Percent = 0,         // 38%
-    ValueAndPercent = 1, // 1.4M | 38%
-    ShortValue = 2,      // 1.4M
-    Hidden = 3,          // 隐藏
+    Percent = 0,              // 38%
+    ValueAndPercent = 1,      // 1.4M | 38%
+    ShortValue = 2,           // 1.4M
+    Hidden = 3,               // 隐藏
+    ValueAndPercentParen = 4, // 120M (84%)
 }
 
 public enum NamePlatePreviewMode
@@ -26,27 +33,70 @@ public enum NamePlatePreviewMode
     BossAndAdd = 1,
 }
 
+public enum FriendlyNamePlateStyle
+{
+    NameOnlySmartBar = 0, // ElvUI 纯名极简 + 掉血自动浮现细条（默认推荐）
+    AlwaysCompactBar = 1, // 常驻极简小血条（治疗模式）
+    NameOnly = 2,         // 始终纯名定位（无血条）
+    IconOnly = 3,         // 极简职业徽章（仅职业图标）
+}
+
+public enum FriendlyNameFormat
+{
+    PlayerName = 0,   // 玩家名（去除称号与部队）
+    JobNameCn = 1,    // 中文职业名（如：骑士 / 贤者）
+    JobAbbrev = 2,    // 英文缩写（如：PLD / SGE）
+    PlayerAndJob = 3, // 玩家名 [缩写]
+}
+
 public sealed class NamePlateConfig
 {
     // General & Scope
     public bool Enabled { get; set; } = true;
+    public bool OnlyInCombat { get; set; } = true;
     public bool EnableEnemyPlates { get; set; } = true;
     public bool EnablePvpEnemyPlates { get; set; } = true;
-    public bool EnableFriendlyPartyPlates { get; set; } = false;
-    public bool FriendlyOnlyWhenInjured { get; set; } = true;
+    public bool EnableFriendlyPartyPlates { get; set; } = true;
+    public bool FriendlyIncludeSelf { get; set; } = true;
+    public bool FriendlyOnlyWhenInjured { get; set; } = false;
     public bool HideVanillaReplacedVisuals { get; set; } = true;
     public bool KeepVanillaHeadMarkers { get; set; } = true;
     public int MaxPlates { get; set; } = 20;
     public float MaxDistance { get; set; } = 55f;
 
+    // Friendly Party NamePlates (ElvUI-inspired)
+    public FriendlyNamePlateStyle FriendlyStyle { get; set; } = FriendlyNamePlateStyle.NameOnlySmartBar;
+    public float FriendlySmartBarThresholdPct { get; set; } = 98f;
+    public FriendlyNameFormat FriendlyNameFormat { get; set; } = FriendlyNameFormat.PlayerName;
+    public float FriendlyWidth { get; set; } = 116f;
+    public float FriendlyHeight { get; set; } = 7f;
+    public float FriendlyScale { get; set; } = 1.00f;
+    public float SelfScale { get; set; } = 1.00f;
+    public float FriendlyTargetScaleMultiplier { get; set; } = 1.06f;
+    public int FriendlyNameFontSize { get; set; } = 14;
+    public float FriendlyAlpha { get; set; } = 0.92f;
+    public bool FriendlyUseJobColor { get; set; } = true;
+    public bool FriendlyShowJobIcon { get; set; } = true;
+    public JobIconStyle FriendlyJobIconStyle { get; set; } = JobIconStyle.FramedSquare;
+    public float FriendlyJobIconSize { get; set; } = 20f;
+    public bool FriendlyShowShieldBar { get; set; } = true;
+    public Vector4 FriendlyShieldColor { get; set; } = new(0.45f, 0.88f, 1.00f, 0.72f);
+    public bool FriendlyShowDead { get; set; } = true;
+    public bool FriendlyShowDispellable { get; set; } = true;
+    public Vector4 FriendlyDispellableColor { get; set; } = new(0.220f, 0.910f, 1.00f, 1.0f);
+    public bool FriendlyShowInvulnAlert { get; set; } = true;
+    public Vector4 FriendlyInvulnColor { get; set; } = new(0.98f, 0.82f, 0.28f, 1.0f);
+    public Vector4 FriendlyWalkingDeadColor { get; set; } = new(0.96f, 0.25f, 0.65f, 1.0f);
+
     // Dimensions, Scaling & Target Focus
-    public float Width { get; set; } = 148f;
-    public float Height { get; set; } = 13f;
+    public NamePlateLayoutStyle LayoutStyle { get; set; } = NamePlateLayoutStyle.FloatingHeader;
+    public float Width { get; set; } = 140f;
+    public float Height { get; set; } = 10f;
     public float OffsetY { get; set; } = 0f;
     public float Scale { get; set; } = 1.00f;
     public bool FollowVanillaScale { get; set; } = true;
-    public float BossScaleMultiplier { get; set; } = 1.12f;
-    public float TargetScaleMultiplier { get; set; } = 1.14f;
+    public float BossScaleMultiplier { get; set; } = 1.08f;
+    public float TargetScaleMultiplier { get; set; } = 1.08f;
     public float NonTargetAlpha { get; set; } = 0.68f;
     public bool ShowTargetArrows { get; set; } = false;
     public float BorderThickness { get; set; } = 1.0f;
@@ -83,12 +133,13 @@ public sealed class NamePlateConfig
 
     // Typography
     public bool ShowName { get; set; } = true;
+    public bool ShowNameIcon { get; set; } = true;
     public bool ShowLevel { get; set; } = false;
     public bool ShowTargetLetter { get; set; } = true;
     public CastFontChoice NameFont { get; set; } = CastFontChoice.Axis;
-    public int NameFontSize { get; set; } = 12;
+    public int NameFontSize { get; set; } = 14;
     public Vector4 NameColor { get; set; } = Vector4.One;
-    public NamePlateHpTextMode HpTextMode { get; set; } = NamePlateHpTextMode.Percent;
+    public NamePlateHpTextMode HpTextMode { get; set; } = NamePlateHpTextMode.ValueAndPercentParen;
     public CastFontChoice HpFont { get; set; } = CastFontChoice.MiedingerMed;
     public int HpFontSize { get; set; } = 10;
     public Vector4 HpColor { get; set; } = Vector4.One;
@@ -98,7 +149,7 @@ public sealed class NamePlateConfig
     public bool ShowCastBar { get; set; } = true;
     public bool HideVanillaTargetCastBar { get; set; } = true;
     public bool HideVanillaHudTargetCastBar { get; set; } = false;
-    public float CastBarHeight { get; set; } = 11f;
+    public float CastBarHeight { get; set; } = 10f;
     public float CastBarGap { get; set; } = 2f;
     public bool ShowCastIcon { get; set; } = true;
     public Vector4 CastBarColor { get; set; } = new(0.850f, 0.540f, 0.170f, 1.0f);
@@ -109,8 +160,8 @@ public sealed class NamePlateConfig
     // Overhead Status Icons (Own DoTs & Key Raid Mitigations)
     public bool ShowStatusIcons { get; set; } = true;
     public int MaxStatusIcons { get; set; } = 4;
-    public float StatusIconSize { get; set; } = 22f;
-    public float StatusIconGap { get; set; } = 4f;
+    public float StatusIconSize { get; set; } = 18f;
+    public float StatusIconGap { get; set; } = 2f;
     public PartyStatusIconStyle StatusIconStyle { get; set; } = PartyStatusIconStyle.NativePortrait;
     public bool ShowOwnDebuffs { get; set; } = true;
     public bool ShowKeyRaidMitigations { get; set; } = true;

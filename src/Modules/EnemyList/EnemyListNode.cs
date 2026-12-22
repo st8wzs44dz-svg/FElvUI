@@ -48,7 +48,7 @@ internal sealed unsafe class EnemyListNode : OverlayNode
 
         Position = new Vector2(MathF.Round(cfg.X), MathF.Round(cfg.Y));
         Size = new Vector2(MathF.Round(cfg.RowWidth), MathF.Round(cfg.RowHeight * 4 + cfg.RowSpacing * 3));
-        IsVisible = false;
+        VanillaHudAnchor.SetOverlayVisible(this, false);
 
         for (int i = 0; i < EnemyListSnapshot.MaxEnemies; i++)
         {
@@ -72,11 +72,11 @@ internal sealed unsafe class EnemyListNode : OverlayNode
         // Driven explicitly by EnemyListModule.
     }
 
-    public void ApplySnapshot(EnemyListSnapshot snap, bool unlockDragging, in VanillaHudRect vanillaAnchor)
+    public void ApplySnapshot(EnemyListSnapshot snap, bool unlockDragging, in VanillaHudRect vanillaAnchor, bool isGlobalEditMode = false)
     {
         bool anchoredMode = _cfg.AnchorToVanillaHud && vanillaAnchor.Valid;
-        bool allowPluginDrag = unlockDragging && !anchoredMode;
-        bool disableRowCollision = allowPluginDrag || (vanillaAnchor.IsHudLayoutOpen && anchoredMode);
+        bool allowPluginDrag = unlockDragging && !anchoredMode && !isGlobalEditMode;
+        bool disableRowCollision = isGlobalEditMode || allowPluginDrag || (vanillaAnchor.IsHudLayoutOpen && anchoredMode);
 
         bool anyCollisionChanged = false;
         if (allowPluginDrag != _lastAllowPluginDrag)
@@ -94,11 +94,11 @@ internal sealed unsafe class EnemyListNode : OverlayNode
         {
             for (int i = 0; i < EnemyListSnapshot.MaxEnemies; i++)
                 _rows[i].HideRow();
-            IsVisible = false;
+            VanillaHudAnchor.SetOverlayVisible(this, false);
             return;
         }
 
-        IsVisible = true;
+        VanillaHudAnchor.SetOverlayVisible(this, true);
 
         float parentScale = GetParentScreenScale();
         float scale;
@@ -109,7 +109,10 @@ internal sealed unsafe class EnemyListNode : OverlayNode
         }
         else
         {
-            scale = Math.Clamp(_cfg.Scale <= 0.01f ? 1f : _cfg.Scale, 0.50f, 2.50f);
+            float baseScale = _cfg.FollowVanillaHudScale
+                ? (VanillaHudAnchor.GetGlobalUiScale() / parentScale)
+                : 1f;
+            scale = Math.Clamp(baseScale * (_cfg.Scale <= 0.01f ? 1f : _cfg.Scale), 0.40f, 3.00f);
         }
 
         float rowW = MathF.Max(100f, MathF.Round(_cfg.RowWidth * scale));
@@ -121,13 +124,14 @@ internal sealed unsafe class EnemyListNode : OverlayNode
         float totalH = 0f;
         if (_cfg.LayoutDirection == EnemyLayoutDirection.VerticalUp)
         {
-            float baseRowH = MathF.Max(16f, MathF.Round(_cfg.RowHeight * scale));
+            float baseRowH = MathF.Max(18f, MathF.Round(_cfg.RowHeight * scale));
             float border = MathF.Round(Math.Clamp(_cfg.BorderThickness, 0f, 3f) * scale);
-            float castH = MathF.Max(7f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 7f, 24f) * scale));
+            float castH = MathF.Max(10f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 10f, 26f) * scale));
+            bool belowMode = _cfg.CastBarPlacement == EnemyCastBarPlacement.BelowBar;
             for (int i = 0; i < count; i++)
             {
-                bool hasCast = _cfg.ShowCastBar && snap.Enemies[i].IsCasting;
-                totalH += baseRowH + (hasCast ? castH + border : 0f);
+                bool hasCast = belowMode && _cfg.ShowCastBar && snap.Enemies[i].IsCasting;
+                totalH += baseRowH + (hasCast ? castH + MathF.Max(1f, border) : 0f);
                 if (i < count - 1) totalH += rowGap;
             }
             cursorY = totalH;
@@ -143,11 +147,11 @@ internal sealed unsafe class EnemyListNode : OverlayNode
 
             if (_cfg.LayoutDirection == EnemyLayoutDirection.VerticalUp)
             {
-                bool hasCast = _cfg.ShowCastBar && snap.Enemies[i].IsCasting;
-                float baseRowH = MathF.Max(16f, MathF.Round(_cfg.RowHeight * scale));
+                bool hasCast = _cfg.CastBarPlacement == EnemyCastBarPlacement.BelowBar && _cfg.ShowCastBar && snap.Enemies[i].IsCasting;
+                float baseRowH = MathF.Max(18f, MathF.Round(_cfg.RowHeight * scale));
                 float border = MathF.Round(Math.Clamp(_cfg.BorderThickness, 0f, 3f) * scale);
-                float castH = MathF.Max(7f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 7f, 24f) * scale));
-                float estH = baseRowH + (hasCast ? castH + border : 0f);
+                float castH = MathF.Max(10f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 10f, 26f) * scale));
+                float estH = baseRowH + (hasCast ? castH + MathF.Max(1f, border) : 0f);
                 cursorY -= estH;
                 anyCollisionChanged |= _rows[i].UpdateRow(snap.Enemies[i], new Vector2(0f, cursorY), scale, snap.PulsePhase, disableRowCollision, out _);
                 cursorY -= rowGap;
@@ -180,7 +184,10 @@ internal sealed unsafe class EnemyListNode : OverlayNode
         }
         else if (!allowPluginDrag)
         {
-            Position = new Vector2(MathF.Round(_cfg.X), MathF.Round(_cfg.Y));
+            VanillaHudAnchor.GetViewportSize(out float vpW, out float vpH);
+            Position = new Vector2(
+                MathF.Round((_cfg.NormX * vpW) / parentScale),
+                MathF.Round((_cfg.NormY * vpH) / parentScale));
         }
 
         SyncCollisionNodeListIfNeeded(anyCollisionChanged);

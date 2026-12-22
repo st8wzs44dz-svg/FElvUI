@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Dalamud.Interface.Textures;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel;
@@ -25,26 +26,36 @@ public enum BarTextureStyle
 /// </summary>
 internal sealed unsafe class UiTextureLibrary : IDisposable
 {
+    public const float ShieldGlowPadFracX = 0.16f;
+    public const float ShieldGlowPadFracY = 0.12f;
+    public const float SquareGlowPadFrac = 0.16f;
+
     private readonly ITextureProvider _textureProvider;
     private readonly IPluginLog _log;
     private readonly Dictionary<BarTextureStyle, nint> _barTextures = new();
     private nint _sparkTexture;
+    private nint _shieldGlowUpTexture;
+    private nint _shieldGlowDownTexture;
+    private nint _squareGlowTexture;
     private bool _disposed;
 
     public static readonly string[] StyleLabels =
     [
-        "柔和光泽 (Smooth)",
-        "纯平极简 (Flat)",
-        "玻璃高光 (Glossy)",
-        "极简微渐变 (Minimalist)",
-        "前沿提亮 (Leading Sheen)",
-        "毛玻璃微光 (Glass Frost)",
-        "丝绸微倒角 (Silk Bevel)",
-        "微斜纹科技 (Tech Stripe)",
+        "柔和光泽",
+        "纯平极简",
+        "玻璃高光",
+        "极简微渐变",
+        "前沿提亮",
+        "毛玻璃微光",
+        "丝绸微倒角",
+        "微斜纹科技",
     ];
 
     public bool IsInitialized { get; private set; }
     public Texture* SparkTexture => (Texture*)_sparkTexture;
+    public Texture* ShieldGlowUpTexture => (Texture*)_shieldGlowUpTexture;
+    public Texture* ShieldGlowDownTexture => (Texture*)_shieldGlowDownTexture;
+    public Texture* SquareGlowTexture => (Texture*)_squareGlowTexture;
 
     public UiTextureLibrary(ITextureProvider textureProvider, IPluginLog log)
     {
@@ -67,9 +78,12 @@ internal sealed unsafe class UiTextureLibrary : IDisposable
             _barTextures[BarTextureStyle.SilkBevel]    = CreateBarTexture("FElvUI_Bar_SilkBevel", 64, 64, EvalSilkBevel);
             _barTextures[BarTextureStyle.TechStripe]   = CreateBarTexture("FElvUI_Bar_TechStripe", 64, 64, EvalTechStripe);
             _sparkTexture = CreateSparkTexture("FElvUI_SparkGlow", 32, 64);
+            _shieldGlowUpTexture = CreateShieldGlowTexture("FElvUI_ShieldGlow_Up", 80, 100, upward: true);
+            _shieldGlowDownTexture = CreateShieldGlowTexture("FElvUI_ShieldGlow_Down", 80, 100, upward: false);
+            _squareGlowTexture = CreateSquareGlowTexture("FElvUI_SquareGlow", 80, 80);
 
             IsInitialized = true;
-            _log.Information($"[FElvUI] UiTextureLibrary initialized ({_barTextures.Count} bar textures + SparkGlow).");
+            _log.Information($"[FElvUI] UiTextureLibrary initialized ({_barTextures.Count} bar textures + SparkGlow + 3 status glow textures).");
         }
         catch (Exception ex)
         {
@@ -91,6 +105,9 @@ internal sealed unsafe class UiTextureLibrary : IDisposable
         if (tex == null) return false;
         nint target = (nint)tex;
         if (_sparkTexture != 0 && _sparkTexture == target) return true;
+        if (_shieldGlowUpTexture != 0 && _shieldGlowUpTexture == target) return true;
+        if (_shieldGlowDownTexture != 0 && _shieldGlowDownTexture == target) return true;
+        if (_squareGlowTexture != 0 && _squareGlowTexture == target) return true;
         foreach (var (_, ptr) in _barTextures)
         {
             if (ptr == target) return true;
@@ -153,6 +170,134 @@ internal sealed unsafe class UiTextureLibrary : IDisposable
         var spec = RawImageSpecification.Rgba32(width, height);
         var wrap = _textureProvider.CreateFromRaw(spec, rgba, debugName);
         return _textureProvider.ConvertToKernelTexture(wrap, leaveWrapOpen: false);
+    }
+
+    private nint CreateShieldGlowTexture(string debugName, int width, int height, bool upward)
+    {
+        // Exact sqpack-verified 48x64 (0.75:1) FFXIV HR1 status shield inner core pentagons (rounded by r=0.028).
+        const float aspect = 0.75f;
+        const float cornerRadius = 0.028f;
+        ReadOnlySpan<Vector2> verts = upward
+            ? [
+                new Vector2(0.500f * aspect, 0.056f),
+                new Vector2(0.917f * aspect, 0.228f),
+                new Vector2(0.917f * aspect, 0.807f),
+                new Vector2(0.083f * aspect, 0.807f),
+                new Vector2(0.083f * aspect, 0.228f),
+            ]
+            : [
+                new Vector2(0.083f * aspect, 0.193f),
+                new Vector2(0.917f * aspect, 0.193f),
+                new Vector2(0.917f * aspect, 0.772f),
+                new Vector2(0.500f * aspect, 0.944f),
+                new Vector2(0.083f * aspect, 0.772f),
+            ];
+
+        byte[] rgba = new byte[width * height * 4];
+        float spanX = 1f + 2f * ShieldGlowPadFracX;
+        float spanY = 1f + 2f * ShieldGlowPadFracY;
+
+        for (int y = 0; y < height; y++)
+        {
+            float ty = (y + 0.5f) / height;
+            float v = (ty - 0.5f) * spanY + 0.5f;
+            for (int x = 0; x < width; x++)
+            {
+                float tx = (x + 0.5f) / width;
+                float u = (tx - 0.5f) * spanX + 0.5f;
+                float sd = SignedDistConvexPoly(new Vector2(u * aspect, v), verts) - cornerRadius;
+                float alpha = EvaluateStatusGlowAlpha(sd, outerEnd: 0.115f, outerFadeStart: 0.082f);
+
+                int idx = (y * width + x) * 4;
+                rgba[idx + 0] = 255;
+                rgba[idx + 1] = 255;
+                rgba[idx + 2] = 255;
+                rgba[idx + 3] = (byte)MathF.Round(alpha * 255f);
+            }
+        }
+
+        var spec = RawImageSpecification.Rgba32(width, height);
+        var wrap = _textureProvider.CreateFromRaw(spec, rgba, debugName);
+        return _textureProvider.ConvertToKernelTexture(wrap, leaveWrapOpen: false);
+    }
+
+    private nint CreateSquareGlowTexture(string debugName, int width, int height)
+    {
+        const float r = 0.04f;
+        const float halfExtent = 0.5f - r;
+        float span = 1f + 2f * SquareGlowPadFrac;
+        byte[] rgba = new byte[width * height * 4];
+
+        for (int y = 0; y < height; y++)
+        {
+            float ty = (y + 0.5f) / height;
+            float v = (ty - 0.5f) * span + 0.5f;
+            float dy = MathF.Abs(v - 0.5f) - halfExtent;
+            for (int x = 0; x < width; x++)
+            {
+                float tx = (x + 0.5f) / width;
+                float u = (tx - 0.5f) * span + 0.5f;
+                float dx = MathF.Abs(u - 0.5f) - halfExtent;
+
+                float ox = MathF.Max(dx, 0f);
+                float oy = MathF.Max(dy, 0f);
+                float outside = MathF.Sqrt(ox * ox + oy * oy);
+                float inside = MathF.Min(MathF.Max(dx, dy), 0f);
+                float sd = outside + inside - r;
+
+                float alpha = EvaluateStatusGlowAlpha(sd, outerEnd: 0.155f, outerFadeStart: 0.110f);
+
+                int idx = (y * width + x) * 4;
+                rgba[idx + 0] = 255;
+                rgba[idx + 1] = 255;
+                rgba[idx + 2] = 255;
+                rgba[idx + 3] = (byte)MathF.Round(alpha * 255f);
+            }
+        }
+
+        var spec = RawImageSpecification.Rgba32(width, height);
+        var wrap = _textureProvider.CreateFromRaw(spec, rgba, debugName);
+        return _textureProvider.ConvertToKernelTexture(wrap, leaveWrapOpen: false);
+    }
+
+    private static float EvaluateStatusGlowAlpha(float sd, float outerEnd, float outerFadeStart)
+    {
+        if (sd <= -0.024f) return 0f;
+        if (sd < 0.0f) return SmoothStep(-0.024f, 0.0f, sd);
+        if (sd <= 0.022f) return 1.0f;
+        float t = (sd - 0.022f) / 0.048f;
+        float halo = MathF.Exp(-t * t) * 0.90f;
+        return Math.Clamp(halo * SmoothStep(outerEnd, outerFadeStart, sd), 0f, 1f);
+    }
+
+    private static float SignedDistConvexPoly(Vector2 p, ReadOnlySpan<Vector2> verts)
+    {
+        int n = verts.Length;
+        float minDistSq = float.MaxValue;
+        bool hasPos = false;
+        bool hasNeg = false;
+
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 a = verts[i];
+            Vector2 b = verts[(i + 1) % n];
+            Vector2 e = b - a;
+            Vector2 w = p - a;
+
+            float eLenSq = Vector2.Dot(e, e);
+            float t = eLenSq > 1e-8f ? Math.Clamp(Vector2.Dot(w, e) / eLenSq, 0f, 1f) : 0f;
+            Vector2 closest = w - e * t;
+            float distSq = Vector2.Dot(closest, closest);
+            if (distSq < minDistSq) minDistSq = distSq;
+
+            float cross = e.X * w.Y - e.Y * w.X;
+            if (cross > 1e-7f) hasPos = true;
+            else if (cross < -1e-7f) hasNeg = true;
+        }
+
+        float dist = MathF.Sqrt(minDistSq);
+        bool inside = !(hasPos && hasNeg);
+        return inside ? -dist : dist;
     }
 
     private static float EvalFlat(float u, float v) => 1.0f;
@@ -246,5 +391,17 @@ internal sealed unsafe class UiTextureLibrary : IDisposable
             catch (Exception ex) { _log.Warning($"[FElvUI] Spark texture DecRef warning: {ex.Message}"); }
             _sparkTexture = 0;
         }
+
+        ReleaseTextureRef(ref _shieldGlowUpTexture, "ShieldGlowUp");
+        ReleaseTextureRef(ref _shieldGlowDownTexture, "ShieldGlowDown");
+        ReleaseTextureRef(ref _squareGlowTexture, "SquareGlow");
+    }
+
+    private void ReleaseTextureRef(ref nint ptr, string label)
+    {
+        if (ptr == 0) return;
+        try { ((Texture*)ptr)->DecRef(); }
+        catch (Exception ex) { _log.Warning($"[FElvUI] {label} texture DecRef warning: {ex.Message}"); }
+        ptr = 0;
     }
 }

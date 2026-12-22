@@ -17,6 +17,9 @@ internal readonly unsafe struct UiFrameContext
     public readonly byte JobId;
     public readonly float MeasuredLatencyMs;
     public readonly bool HasMeasuredLatency;
+    public readonly ushort TerritoryType;
+    public readonly bool IsGlobalEditMode;
+    public readonly bool PluginEnabled;
 
     public UiFrameContext(
         float deltaTime,
@@ -30,7 +33,10 @@ internal readonly unsafe struct UiFrameContext
         bool isHudLayoutOpen,
         byte jobId,
         float measuredLatencyMs,
-        bool hasMeasuredLatency)
+        bool hasMeasuredLatency,
+        ushort territoryType = 0,
+        bool isGlobalEditMode = false,
+        bool pluginEnabled = true)
     {
         DeltaTime = deltaTime;
         LocalPlayer = localPlayer;
@@ -44,5 +50,8 @@ internal readonly unsafe struct UiFrameContext
         JobId = jobId;
         MeasuredLatencyMs = measuredLatencyMs;
         HasMeasuredLatency = hasMeasuredLatency;
+        TerritoryType = territoryType;
+        IsGlobalEditMode = isGlobalEditMode;
+        PluginEnabled = pluginEnabled;
     }
 }

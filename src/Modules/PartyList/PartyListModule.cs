@@ -45,18 +45,47 @@ internal sealed class PartyListModule : IUiRedrawModule
 
     public PartyPreviewMode PreviewMode { get; set; } = PartyPreviewMode.Off;
 
-    private static readonly string[] DirectionLabels = ["纵向向下 (贴合原版)", "纵向向上", "横向网格 (治疗方阵)"];
-    private static readonly string[] LayerLabels = ["游戏界面后方 (BehindUI - 推荐)", "游戏界面上方 (AboveUI)"];
-    private static readonly string[] MpModeLabels = ["仅耗蓝职业显示 (推荐)", "全员显示蓝条", "全部隐藏"];
-    private static readonly string[] StatusPosLabels = ["血条右侧外置 (推荐)", "血条左侧外置", "血条内右下角"];
-    private static readonly string[] StatusIconStyleLabels = ["原版 3:4 盾形比例 (推荐)", "ElvUI 中心等比方框 (不压扁)"];
-    private static readonly string[] StatusTimerPosLabels = ["图标内底部 (默认)", "图标正中", "图标下方 (贴近原版)", "图标内顶部"];
-    private static readonly string[] StatusStackPosLabels = ["右上角 (默认)", "左上角", "右下角", "左下角"];
-    private static readonly string[] StatusFilterLabels = ["智能全部 (推荐)", "仅 Debuff + 关键减伤/无敌/复活", "仅可驱散与极危机制"];
-    private static readonly string[] FontLabels = ["游戏字体 (Axis)", "数字字体 (MiedingerMed)"];
-    private static readonly string[] CastStyleLabels = ["复用底槽 / 覆盖蓝条位（推荐）", "血条右侧外置独立条", "血条左侧外置独立条", "极简底条 + 名字位切换"];
-    private static readonly string[] CastFilterLabels = ["全部读条（默认）", "仅治疗 / 护盾 / 复活 / 极限技", "仅复活与极限技"];
-    private static readonly string[] HpTextModeLabels = ["缩写 + 护盾 (142.8K)", "百分比 + 护盾 (100%)", "缺口/满血 (-24.5K)", "隐藏"];
+    private static readonly string[] PreviewLabels =
+    [
+        "关闭",
+        "4 人小队",
+        "8 人团队",
+    ];
+
+    public string[] PreviewModeLabels => PreviewLabels;
+    public int PreviewModeIndex
+    {
+        get => (int)PreviewMode;
+        set => PreviewMode = (PartyPreviewMode)Math.Clamp(value, 0, PreviewLabels.Length - 1);
+    }
+    public int DefaultEditPreviewIndex => (int)PartyPreviewMode.Party4Man;
+    public bool SupportsHudPositionEdit => true;
+    public string? PositionEditHint => null;
+
+    public bool TryGetEditScreenRect(out Vector2 topLeftScreen, out Vector2 sizeScreen)
+        => VanillaHudAnchor.TryGetOverlayScreenRect(_node, out topLeftScreen, out sizeScreen);
+
+    public void ApplyEditDragDelta(Vector2 deltaScreen)
+    {
+        VanillaHudAnchor.GetViewportSize(out float vpW, out float vpH);
+        _cfg.AnchorToVanillaHud = false;
+        _cfg.HasNormalizedPosition = true;
+        _cfg.NormX = Math.Clamp(_cfg.NormX + deltaScreen.X / MathF.Max(1f, vpW), 0.01f, 0.99f);
+        _cfg.NormY = Math.Clamp(_cfg.NormY + deltaScreen.Y / MathF.Max(1f, vpH), 0.01f, 0.99f);
+    }
+
+    private static readonly string[] DirectionLabels = ["纵向向下", "纵向向上", "横向网格"];
+    private static readonly string[] LayerLabels = ["游戏界面后方", "游戏界面上方"];
+    private static readonly string[] MpModeLabels = ["仅耗蓝职业", "全员显示", "全部隐藏"];
+    private static readonly string[] StatusPosLabels = ["血条右侧", "血条左侧", "血条内右下角"];
+    private static readonly string[] StatusIconStyleLabels = ["原生盾形比例", "等比方框"];
+    private static readonly string[] StatusTimerPosLabels = ["图标内底部", "图标正中", "图标下方", "图标内顶部"];
+    private static readonly string[] StatusStackPosLabels = ["右上角", "左上角", "右下角", "左下角"];
+    private static readonly string[] StatusFilterLabels = ["智能全部", "负面与关键增益", "仅可驱散与极危"];
+    private static readonly string[] FontLabels = PlayerCastBarConfig.FontChoiceLabels;
+    private static readonly string[] CastStyleLabels = ["覆盖蓝条位", "右侧独立条", "左侧独立条", "底条与名字切换"];
+    private static readonly string[] CastFilterLabels = ["全部读条", "治疗 / 护盾 / 复活 / 极限技", "仅复活与极限技"];
+    private static readonly string[] HpTextModeLabels = ["缩写与护盾", "百分比与护盾", "缺口与满血", "隐藏"];
 
     public PartyListModule(
         PartyListConfig cfg,
@@ -90,7 +119,7 @@ internal sealed class PartyListModule : IUiRedrawModule
     {
         if (_disposed || _node == null) return;
 
-        bool shouldHideVanilla = _cfg.Enabled && _cfg.HideVanillaPartyList && ctx.IsLoggedIn;
+        bool shouldHideVanilla = ctx.PluginEnabled && _cfg.Enabled && _cfg.HideVanillaPartyList && ctx.IsLoggedIn;
         _addonHider.SetHidden(VanillaPartyListAddonName, shouldHideVanilla);
 
         if (_cfg.OverlayLayer != _activeLayer && _overlayController != null)
@@ -103,13 +132,25 @@ internal sealed class PartyListModule : IUiRedrawModule
 
         if (!_cfg.Enabled || !ctx.IsLoggedIn || ctx.HideGlobalUi)
         {
-            _node.IsVisible = false;
+            VanillaHudAnchor.SetOverlayVisible(_node, false);
             return;
+        }
+
+        if (!_cfg.HasNormalizedPosition && ctx.IsLoggedIn)
+        {
+            if (VanillaHudAnchor.TryReadVanillaNormalizedPosition(VanillaPartyListAddonName, useCenter: false, out float nx, out float ny))
+            {
+                _cfg.NormX = nx;
+                _cfg.NormY = ny;
+            }
+            _cfg.AnchorToVanillaHud = false;
+            _cfg.HasNormalizedPosition = true;
+            _saveConfig();
         }
 
         var vanillaAnchor = VanillaHudAnchor.Resolve(VanillaPartyListAddonName);
         var snapshot = _state.Update(_cfg, ctx, _resolver, PreviewMode);
-        _node.ApplySnapshot(snapshot, ctx.UnlockDragging, vanillaAnchor);
+        _node.ApplySnapshot(snapshot, false, vanillaAnchor, ctx.IsGlobalEditMode);
     }
 
     public void ResetDefaults()
@@ -117,9 +158,12 @@ internal sealed class PartyListModule : IUiRedrawModule
         var def = PartyListConfig.CreateDefault();
         _cfg.Enabled = def.Enabled;
         _cfg.HideVanillaPartyList = def.HideVanillaPartyList;
-        _cfg.AnchorToVanillaHud = def.AnchorToVanillaHud;
+        _cfg.AnchorToVanillaHud = false;
         _cfg.FollowVanillaHudScale = def.FollowVanillaHudScale;
         _cfg.PreviewInHudLayout = def.PreviewInHudLayout;
+        _cfg.NormX = def.NormX;
+        _cfg.NormY = def.NormY;
+        _cfg.HasNormalizedPosition = true;
         _cfg.ShowSolo = def.ShowSolo;
         _cfg.OffsetX = def.OffsetX;
         _cfg.OffsetY = def.OffsetY;
@@ -152,6 +196,7 @@ internal sealed class PartyListModule : IUiRedrawModule
         _cfg.SelectedIndicatorColor = def.SelectedIndicatorColor;
 
         _cfg.ShowJobIcon = def.ShowJobIcon;
+        _cfg.JobIconStyle = def.JobIconStyle;
         _cfg.JobIconCrop = def.JobIconCrop;
         _cfg.ShowEnmityRank = def.ShowEnmityRank;
         _cfg.ShowEnmityBar = def.ShowEnmityBar;
@@ -299,14 +344,11 @@ internal sealed class PartyListModule : IUiRedrawModule
     {
         bool c = false;
 
-        bool en = _cfg.Enabled;
-        if (ImGui.Checkbox("启用小队列表", ref en)) { _cfg.Enabled = en; c = true; }
-        ImGui.SameLine();
         bool hideVanilla = _cfg.HideVanillaPartyList;
-        if (ImGui.Checkbox("隐藏原版小队列表 (_PartyList)", ref hideVanilla)) { _cfg.HideVanillaPartyList = hideVanilla; c = true; }
-
+        if (ImGui.Checkbox("隐藏原版小队列表", ref hideVanilla)) { _cfg.HideVanillaPartyList = hideVanilla; c = true; }
+        ImGui.SameLine();
         bool showSolo = _cfg.ShowSolo;
-        if (ImGui.Checkbox("单人时也显示小队列表", ref showSolo)) { _cfg.ShowSolo = showSolo; c = true; }
+        if (ImGui.Checkbox("单人时显示", ref showSolo)) { _cfg.ShowSolo = showSolo; c = true; }
 
         ImGui.Separator();
         ImGui.TextUnformatted("排列与尺寸");
@@ -323,54 +365,47 @@ internal sealed class PartyListModule : IUiRedrawModule
         {
             int cols = _cfg.GridColumns;
             ImGui.SetNextItemWidth(180f);
-            if (ImGui.SliderInt("每行列数", ref cols, 1, 8)) { _cfg.GridColumns = cols; c = true; }
+            if (UiWidgets.SliderInt("每行列数", ref cols, 1, 8)) { _cfg.GridColumns = cols; c = true; }
         }
 
         float rw = _cfg.RowWidth, rh = _cfg.RowHeight, rs = _cfg.RowSpacing, cs = _cfg.ColumnSpacing, sc = _cfg.Scale;
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderFloat("单行宽度 (px)", ref rw, 100f, 320f, "%.0f")) { _cfg.RowWidth = rw; c = true; }
+        if (UiWidgets.SliderFloat("单行宽度 (px)", ref rw, 100f, 320f, "%.0f")) { _cfg.RowWidth = rw; c = true; }
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderFloat("单行高度 (px)", ref rh, 20f, 52f, "%.0f")) { _cfg.RowHeight = rh; c = true; }
+        if (UiWidgets.SliderFloat("单行高度 (px)", ref rh, 20f, 52f, "%.0f")) { _cfg.RowHeight = rh; c = true; }
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderFloat("行间距 (px)", ref rs, 0f, 16f, "%.0f")) { _cfg.RowSpacing = rs; c = true; }
+        if (UiWidgets.SliderFloat("行间距 (px)", ref rs, 0f, 16f, "%.0f")) { _cfg.RowSpacing = rs; c = true; }
         if (_cfg.LayoutDirection == PartyLayoutDirection.GridHorizontal)
         {
             ImGui.SetNextItemWidth(200f);
-            if (ImGui.SliderFloat("列间距 (px)", ref cs, 0f, 20f, "%.0f")) { _cfg.ColumnSpacing = cs; c = true; }
+            if (UiWidgets.SliderFloat("列间距 (px)", ref cs, 0f, 20f, "%.0f")) { _cfg.ColumnSpacing = cs; c = true; }
         }
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderFloat("额外缩放倍率", ref sc, 0.60f, 2.00f, "%.2f")) { _cfg.Scale = sc; c = true; }
+        if (UiWidgets.SliderFloat("额外缩放倍率", ref sc, 0.60f, 2.00f, "%.2f")) { _cfg.Scale = sc; c = true; }
 
         ImGui.Separator();
         ImGui.TextUnformatted("定位锚点");
 
-        bool anchor = _cfg.AnchorToVanillaHud;
-        if (ImGui.Checkbox("左上角锚定原版 _PartyList（在游戏「界面设置」中拖动）", ref anchor)) { _cfg.AnchorToVanillaHud = anchor; c = true; }
-
-        if (_cfg.AnchorToVanillaHud)
+        bool fs = _cfg.FollowVanillaHudScale;
+        if (ImGui.Checkbox("跟随游戏界面缩放", ref fs)) { _cfg.FollowVanillaHudScale = fs; c = true; }
+        ImGui.SameLine();
+        if (ImGui.SmallButton("对齐到原版位置"))
         {
-            bool fs = _cfg.FollowVanillaHudScale;
-            if (ImGui.Checkbox("同步原版 HUD 缩放", ref fs)) { _cfg.FollowVanillaHudScale = fs; c = true; }
-            ImGui.SameLine();
-            bool ph = _cfg.PreviewInHudLayout;
-            if (ImGui.Checkbox("界面设置中自动显示 4 人预览", ref ph)) { _cfg.PreviewInHudLayout = ph; c = true; }
+            if (VanillaHudAnchor.TryReadVanillaNormalizedPosition(VanillaPartyListAddonName, useCenter: false, out float nx, out float ny))
+            {
+                _cfg.NormX = nx;
+                _cfg.NormY = ny;
+                _cfg.AnchorToVanillaHud = false;
+                _cfg.HasNormalizedPosition = true;
+                c = true;
+            }
+        }
 
-            float ox = _cfg.OffsetX, oy = _cfg.OffsetY;
-            ImGui.SetNextItemWidth(150f);
-            if (ImGui.DragFloat("偏移 X", ref ox, 1f, -400f, 400f, "%.0f px")) { _cfg.OffsetX = ox; c = true; }
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(150f);
-            if (ImGui.DragFloat("偏移 Y", ref oy, 1f, -400f, 400f, "%.0f px")) { _cfg.OffsetY = oy; c = true; }
-        }
-        else
-        {
-            float x = _cfg.X, y = _cfg.Y;
-            ImGui.SetNextItemWidth(150f);
-            if (ImGui.DragFloat("X 坐标", ref x, 1f, 0f, 3840f, "%.0f")) { _cfg.X = x; c = true; }
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(150f);
-            if (ImGui.DragFloat("Y 坐标", ref y, 1f, 0f, 2160f, "%.0f")) { _cfg.Y = y; c = true; }
-        }
+        float pxPct = _cfg.NormX * 100f, pyPct = _cfg.NormY * 100f;
+        ImGui.SetNextItemWidth(220f);
+        if (UiWidgets.DragFloat("水平位置 (%)", ref pxPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormX = pxPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
+        ImGui.SetNextItemWidth(220f);
+        if (UiWidgets.DragFloat("垂直位置 (%)", ref pyPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormY = pyPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
 
         int layer = (int)_cfg.OverlayLayer;
         ImGui.SetNextItemWidth(250f);
@@ -393,7 +428,7 @@ internal sealed class PartyListModule : IUiRedrawModule
 
         float border = _cfg.BorderThickness;
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderFloat("边框厚度 (px)", ref border, 0f, 3f, "%.0f")) { _cfg.BorderThickness = border; c = true; }
+        if (UiWidgets.SliderFloat("边框厚度 (px)", ref border, 0f, 3f, "%.0f")) { _cfg.BorderThickness = border; c = true; }
 
         Vector4 bc = _cfg.BorderColor;
         if (ImGui.ColorEdit4("默认边框色", ref bc)) { _cfg.BorderColor = bc; c = true; }
@@ -402,7 +437,7 @@ internal sealed class PartyListModule : IUiRedrawModule
 
         ImGui.Separator();
         bool darkMode = _cfg.DarkModeHealth;
-        if (ImGui.Checkbox("暗黑血条模式（深色血条 + 职业色名字）", ref darkMode)) { _cfg.DarkModeHealth = darkMode; c = true; }
+        if (ImGui.Checkbox("暗黑血条模式", ref darkMode)) { _cfg.DarkModeHealth = darkMode; c = true; }
         if (_cfg.DarkModeHealth)
         {
             Vector4 df = _cfg.DarkHealthFillColor;
@@ -424,7 +459,7 @@ internal sealed class PartyListModule : IUiRedrawModule
 
         float oza = _cfg.OutOfZoneAlpha;
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderFloat("跨区/离线透明度", ref oza, 0.25f, 1.0f, "%.2f")) { _cfg.OutOfZoneAlpha = oza; c = true; }
+        if (UiWidgets.SliderFloat("跨区/离线透明度", ref oza, 0.25f, 1.0f, "%.2f")) { _cfg.OutOfZoneAlpha = oza; c = true; }
 
         ImGui.Separator();
         bool sel = _cfg.ShowSelectedIndicator;
@@ -442,7 +477,7 @@ internal sealed class PartyListModule : IUiRedrawModule
         {
             float mh = _cfg.MpBarHeight;
             ImGui.SetNextItemWidth(180f);
-            if (ImGui.SliderFloat("蓝条高度", ref mh, 2f, 8f, "%.0f px")) { _cfg.MpBarHeight = mh; c = true; }
+            if (UiWidgets.SliderFloat("蓝条高度", ref mh, 2f, 8f, "%.0f px")) { _cfg.MpBarHeight = mh; c = true; }
             Vector4 mc = _cfg.MpColor;
             if (ImGui.ColorEdit4("蓝条颜色", ref mc)) { _cfg.MpColor = mc; c = true; }
         }
@@ -464,6 +499,17 @@ internal sealed class PartyListModule : IUiRedrawModule
         bool eb = _cfg.ShowEnmityBar;
         if (ImGui.Checkbox("显示迷你仇恨条", ref eb)) { _cfg.ShowEnmityBar = eb; c = true; }
 
+        if (_cfg.ShowJobIcon)
+        {
+            int jiStyleIdx = (int)_cfg.JobIconStyle;
+            ImGui.SetNextItemWidth(240f);
+            if (ImGui.Combo("职业图标样式", ref jiStyleIdx, JobPalette.JobIconStyleLabels, JobPalette.JobIconStyleLabels.Length))
+            {
+                _cfg.JobIconStyle = (JobIconStyle)jiStyleIdx;
+                c = true;
+            }
+        }
+
         if (_cfg.ShowEnmityRank || _cfg.ShowEnmityBar)
         {
             Vector4 e1 = _cfg.EnmityTopColor;
@@ -475,7 +521,7 @@ internal sealed class PartyListModule : IUiRedrawModule
         ImGui.Separator();
         ImGui.TextUnformatted("吸收盾与掉血残影");
         bool sh = _cfg.ShowShieldBar;
-        if (ImGui.Checkbox("显示吸收盾层 (Overshield + EHP)", ref sh)) { _cfg.ShowShieldBar = sh; c = true; }
+        if (ImGui.Checkbox("显示吸收盾层", ref sh)) { _cfg.ShowShieldBar = sh; c = true; }
         if (_cfg.ShowShieldBar)
         {
             Vector4 sc = _cfg.ShieldColor;
@@ -490,7 +536,7 @@ internal sealed class PartyListModule : IUiRedrawModule
         {
             float ts = _cfg.DamageTrailSpeed;
             ImGui.SetNextItemWidth(200f);
-            if (ImGui.SliderFloat("残影追赶速度", ref ts, 1f, 12f, "%.1f")) { _cfg.DamageTrailSpeed = ts; c = true; }
+            if (UiWidgets.SliderFloat("残影追赶速度", ref ts, 1f, 12f, "%.1f")) { _cfg.DamageTrailSpeed = ts; c = true; }
         }
 
         ImGui.Separator();
@@ -511,7 +557,7 @@ internal sealed class PartyListModule : IUiRedrawModule
         {
             float lt = _cfg.LowHpThresholdPct;
             ImGui.SetNextItemWidth(180f);
-            if (ImGui.SliderFloat("低血量阈值 (%)", ref lt, 5f, 60f, "%.0f%%")) { _cfg.LowHpThresholdPct = lt; c = true; }
+            if (UiWidgets.SliderFloat("低血量阈值 (%)", ref lt, 5f, 60f, "%.0f%%")) { _cfg.LowHpThresholdPct = lt; c = true; }
         }
 
         return c;
@@ -539,15 +585,15 @@ internal sealed class PartyListModule : IUiRedrawModule
 
         int max = _cfg.MaxStatusIcons;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderInt("最多显示数量", ref max, 1, 6)) { _cfg.MaxStatusIcons = max; c = true; }
+        if (UiWidgets.SliderInt("最多显示数量", ref max, 1, 6)) { _cfg.MaxStatusIcons = max; c = true; }
 
         float sz = _cfg.StatusIconSize;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("图标高度 (px)", ref sz, 14f, 30f, "%.0f")) { _cfg.StatusIconSize = sz; c = true; }
+        if (UiWidgets.SliderFloat("图标高度 (px)", ref sz, 14f, 30f, "%.0f")) { _cfg.StatusIconSize = sz; c = true; }
 
         float gap = _cfg.StatusIconGap;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("图标间距 (px)", ref gap, 0f, 8f, "%.0f")) { _cfg.StatusIconGap = gap; c = true; }
+        if (UiWidgets.SliderFloat("图标间距 (px)", ref gap, 0f, 8f, "%.0f")) { _cfg.StatusIconGap = gap; c = true; }
 
         bool tm = _cfg.ShowStatusTimers;
         if (ImGui.Checkbox("显示剩余倒计时", ref tm)) { _cfg.ShowStatusTimers = tm; c = true; }
@@ -569,7 +615,7 @@ internal sealed class PartyListModule : IUiRedrawModule
 
                 int tSize = _cfg.StatusTimerFontSize > 0 ? _cfg.StatusTimerFontSize : 9;
                 ImGui.SetNextItemWidth(160f);
-                if (ImGui.SliderInt("倒计时字号", ref tSize, 6, 20)) { _cfg.StatusTimerFontSize = tSize; c = true; }
+                if (UiWidgets.SliderInt("倒计时字号", ref tSize, 6, 32)) { _cfg.StatusTimerFontSize = tSize; c = true; }
 
                 int tPos = (int)_cfg.StatusTimerPosition;
                 ImGui.SetNextItemWidth(220f);
@@ -577,15 +623,15 @@ internal sealed class PartyListModule : IUiRedrawModule
 
                 float tOx = _cfg.StatusTimerOffsetX;
                 ImGui.SetNextItemWidth(140f);
-                if (ImGui.SliderFloat("倒计时 X 偏移", ref tOx, -20f, 20f, "%.0f")) { _cfg.StatusTimerOffsetX = tOx; c = true; }
+                if (UiWidgets.SliderFloat("倒计时 X 偏移", ref tOx, -20f, 20f, "%.0f")) { _cfg.StatusTimerOffsetX = tOx; c = true; }
                 ImGui.SameLine();
                 float tOy = _cfg.StatusTimerOffsetY;
                 ImGui.SetNextItemWidth(140f);
-                if (ImGui.SliderFloat("倒计时 Y 偏移", ref tOy, -20f, 20f, "%.0f")) { _cfg.StatusTimerOffsetY = tOy; c = true; }
+                if (UiWidgets.SliderFloat("倒计时 Y 偏移", ref tOy, -20f, 20f, "%.0f")) { _cfg.StatusTimerOffsetY = tOy; c = true; }
 
                 float tDec = _cfg.StatusTimerDecimalThreshold;
                 ImGui.SetNextItemWidth(180f);
-                if (ImGui.SliderFloat("小数显示阈值 (秒, 0=仅整数)", ref tDec, 0f, 30f, "%.0f")) { _cfg.StatusTimerDecimalThreshold = tDec; c = true; }
+                if (UiWidgets.SliderFloat("小数显示阈值 (秒, 0=仅整数)", ref tDec, 0f, 30f, "%.0f")) { _cfg.StatusTimerDecimalThreshold = tDec; c = true; }
 
                 Vector4 tCol = _cfg.StatusTimerColor;
                 if (ImGui.ColorEdit4("倒计时颜色", ref tCol)) { _cfg.StatusTimerColor = tCol; c = true; }
@@ -598,7 +644,7 @@ internal sealed class PartyListModule : IUiRedrawModule
                 {
                     float tWarnSec = _cfg.StatusTimerLowWarningThreshold;
                     ImGui.SetNextItemWidth(160f);
-                    if (ImGui.SliderFloat("提醒阈值 (秒)", ref tWarnSec, 1f, 15f, "%.0f")) { _cfg.StatusTimerLowWarningThreshold = tWarnSec; c = true; }
+                    if (UiWidgets.SliderFloat("提醒阈值 (秒)", ref tWarnSec, 1f, 15f, "%.0f")) { _cfg.StatusTimerLowWarningThreshold = tWarnSec; c = true; }
                     Vector4 tWarnCol = _cfg.StatusTimerLowWarningColor;
                     if (ImGui.ColorEdit4("提醒颜色", ref tWarnCol)) { _cfg.StatusTimerLowWarningColor = tWarnCol; c = true; }
                 }
@@ -618,7 +664,7 @@ internal sealed class PartyListModule : IUiRedrawModule
 
                 int sSize = _cfg.StatusStackFontSize > 0 ? _cfg.StatusStackFontSize : 8;
                 ImGui.SetNextItemWidth(160f);
-                if (ImGui.SliderInt("层数字号", ref sSize, 6, 18)) { _cfg.StatusStackFontSize = sSize; c = true; }
+                if (UiWidgets.SliderInt("层数字号", ref sSize, 6, 28)) { _cfg.StatusStackFontSize = sSize; c = true; }
 
                 int sPos = (int)_cfg.StatusStackPosition;
                 ImGui.SetNextItemWidth(220f);
@@ -626,11 +672,11 @@ internal sealed class PartyListModule : IUiRedrawModule
 
                 float sOx = _cfg.StatusStackOffsetX;
                 ImGui.SetNextItemWidth(140f);
-                if (ImGui.SliderFloat("层数 X 偏移", ref sOx, -20f, 20f, "%.0f")) { _cfg.StatusStackOffsetX = sOx; c = true; }
+                if (UiWidgets.SliderFloat("层数 X 偏移", ref sOx, -20f, 20f, "%.0f")) { _cfg.StatusStackOffsetX = sOx; c = true; }
                 ImGui.SameLine();
                 float sOy = _cfg.StatusStackOffsetY;
                 ImGui.SetNextItemWidth(140f);
-                if (ImGui.SliderFloat("层数 Y 偏移", ref sOy, -20f, 20f, "%.0f")) { _cfg.StatusStackOffsetY = sOy; c = true; }
+                if (UiWidgets.SliderFloat("层数 Y 偏移", ref sOy, -20f, 20f, "%.0f")) { _cfg.StatusStackOffsetY = sOy; c = true; }
 
                 Vector4 sCol = _cfg.StatusStackColor;
                 if (ImGui.ColorEdit4("层数颜色", ref sCol)) { _cfg.StatusStackColor = sCol; c = true; }
@@ -655,10 +701,10 @@ internal sealed class PartyListModule : IUiRedrawModule
         if (ImGui.Combo("队友名字体", ref nf, FontLabels, FontLabels.Length)) { _cfg.NameFont = (CastFontChoice)nf; c = true; }
         int nfs = _cfg.NameFontSize;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("名字字号", ref nfs, 9, 20)) { _cfg.NameFontSize = nfs; c = true; }
+        if (UiWidgets.SliderInt("名字字号", ref nfs, 6, 36)) { _cfg.NameFontSize = nfs; c = true; }
         int mnc = _cfg.MaxNameChars;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("名字最大字符数 (0=不限)", ref mnc, 0, 24)) { _cfg.MaxNameChars = mnc; c = true; }
+        if (UiWidgets.SliderInt("名字最大字符数 (0=不限)", ref mnc, 0, 40)) { _cfg.MaxNameChars = mnc; c = true; }
 
         ImGui.Separator();
         int hm = (int)_cfg.HpTextMode;
@@ -669,14 +715,14 @@ internal sealed class PartyListModule : IUiRedrawModule
         if (ImGui.Combo("血量字体", ref hf, FontLabels, FontLabels.Length)) { _cfg.HpFont = (CastFontChoice)hf; c = true; }
         int hfs = _cfg.HpFontSize;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("血量字号", ref hfs, 9, 20)) { _cfg.HpFontSize = hfs; c = true; }
+        if (UiWidgets.SliderInt("血量字号", ref hfs, 6, 36)) { _cfg.HpFontSize = hfs; c = true; }
 
         ImGui.Separator();
         ImGui.TextUnformatted("原生鼠标交互");
         bool inter = _cfg.EnableInteraction;
         if (ImGui.Checkbox("左键点击选中队员", ref inter)) { _cfg.EnableInteraction = inter; c = true; }
         bool menu = _cfg.EnableNativeContextMenu;
-        if (ImGui.Checkbox("右键打开原生菜单（拖动 >6px 旋转视角）", ref menu)) { _cfg.EnableNativeContextMenu = menu; c = true; }
+        if (ImGui.Checkbox("右键打开原生菜单", ref menu)) { _cfg.EnableNativeContextMenu = menu; c = true; }
         bool mo = _cfg.EnableMouseOverTarget;
         if (ImGui.Checkbox("悬停支持 <mo> 宏", ref mo)) { _cfg.EnableMouseOverTarget = mo; c = true; }
 
@@ -689,7 +735,7 @@ internal sealed class PartyListModule : IUiRedrawModule
 
         bool show = _cfg.ShowCastBar;
         if (ImGui.Checkbox("启用小队列表队友咏唱条", ref show)) { _cfg.ShowCastBar = show; c = true; }
-        ImGui.TextDisabled("默认与蓝条共用行底槽位：有读条时自动覆盖蓝条（无论是否显示蓝条），零行高跳动。");
+        ImGui.TextDisabled("覆盖蓝条位时，读条期间自动替换底槽显示。");
 
         int st = (int)_cfg.CastBarStyle;
         ImGui.SetNextItemWidth(250f);
@@ -700,9 +746,9 @@ internal sealed class PartyListModule : IUiRedrawModule
         if (ImGui.Combo("读条过滤", ref flt, CastFilterLabels, CastFilterLabels.Length)) { _cfg.CastBarFilter = (PartyCastBarFilterMode)flt; c = true; }
 
         bool skipSelf = _cfg.CastBarSkipSelf;
-        if (ImGui.Checkbox("跳过本人（已有主咏唱条时不重复显示）", ref skipSelf)) { _cfg.CastBarSkipSelf = skipSelf; c = true; }
+        if (ImGui.Checkbox("跳过本人", ref skipSelf)) { _cfg.CastBarSkipSelf = skipSelf; c = true; }
         bool raiseTgt = _cfg.CastBarShowRaiseTarget;
-        if (ImGui.Checkbox("复活技能标注目标队友名（如：复活 → 武士）", ref raiseTgt)) { _cfg.CastBarShowRaiseTarget = raiseTgt; c = true; }
+        if (ImGui.Checkbox("复活技能标注目标名", ref raiseTgt)) { _cfg.CastBarShowRaiseTarget = raiseTgt; c = true; }
         bool showIcon = _cfg.CastBarShowIcon;
         if (ImGui.Checkbox("显示技能图标", ref showIcon)) { _cfg.CastBarShowIcon = showIcon; c = true; }
         bool showTime = _cfg.CastBarShowTime;
@@ -711,19 +757,19 @@ internal sealed class PartyListModule : IUiRedrawModule
         ImGui.Separator();
         float ch = _cfg.CastBarHeight;
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderFloat("咏唱条高度", ref ch, 6f, 18f, "%.0f")) { _cfg.CastBarHeight = ch; c = true; }
+        if (UiWidgets.SliderFloat("咏唱条高度", ref ch, 6f, 18f, "%.0f")) { _cfg.CastBarHeight = ch; c = true; }
         int cfs = _cfg.CastBarFontSize;
         ImGui.SetNextItemWidth(200f);
-        if (ImGui.SliderInt("咏唱字号", ref cfs, 7, 16)) { _cfg.CastBarFontSize = cfs; c = true; }
+        if (UiWidgets.SliderInt("咏唱字号", ref cfs, 6, 28)) { _cfg.CastBarFontSize = cfs; c = true; }
 
         if (_cfg.CastBarStyle is PartyCastBarStyle.OutsideLeft or PartyCastBarStyle.OutsideRight)
         {
             float cw = _cfg.CastBarOutsideWidth;
             ImGui.SetNextItemWidth(200f);
-            if (ImGui.SliderFloat("外置宽度", ref cw, 60f, 220f, "%.0f")) { _cfg.CastBarOutsideWidth = cw; c = true; }
+            if (UiWidgets.SliderFloat("外置宽度", ref cw, 60f, 220f, "%.0f")) { _cfg.CastBarOutsideWidth = cw; c = true; }
             float cg = _cfg.CastBarOutsideGap;
             ImGui.SetNextItemWidth(200f);
-            if (ImGui.SliderFloat("外置间距", ref cg, 0f, 16f, "%.0f")) { _cfg.CastBarOutsideGap = cg; c = true; }
+            if (UiWidgets.SliderFloat("外置间距", ref cg, 0f, 16f, "%.0f")) { _cfg.CastBarOutsideGap = cg; c = true; }
         }
 
         ImGui.Separator();

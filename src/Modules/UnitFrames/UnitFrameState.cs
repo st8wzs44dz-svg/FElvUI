@@ -4,6 +4,7 @@ using FElvUI.Core;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
 
 namespace FElvUI.Modules.UnitFrames;
 
@@ -34,6 +35,7 @@ internal readonly unsafe struct UnitFrameSnapshot
     public readonly bool IsHostile;
     public readonly bool IsNeutral;
     public readonly bool IsDead;
+    public readonly uint EnemyIconId;
 
     public readonly uint Hp;
     public readonly uint MaxHp;
@@ -98,7 +100,8 @@ internal readonly unsafe struct UnitFrameSnapshot
         string castName,
         float castProgress,
         float castRemaining,
-        bool castInterruptible)
+        bool castInterruptible,
+        uint enemyIconId = 0)
     {
         Visible = visible;
         ObjectPtr = objectPtr;
@@ -133,6 +136,7 @@ internal readonly unsafe struct UnitFrameSnapshot
         CastProgress = castProgress;
         CastRemaining = castRemaining;
         CastInterruptible = castInterruptible;
+        EnemyIconId = enemyIconId;
     }
 
     public static UnitFrameSnapshot Hidden => default;
@@ -144,6 +148,7 @@ internal readonly unsafe struct UnitFrameSnapshot
 /// </summary>
 internal sealed unsafe class UnitFrameState
 {
+    private readonly CastStaleGuard _castGuard = new();
     private readonly UnitFrameKind _kind;
     private uint _lastEntityId;
     private float _trailPct = 1f;
@@ -163,6 +168,8 @@ internal sealed unsafe class UnitFrameState
         UnitFramePreviewMode previewMode)
     {
         float dt = ctx.DeltaTime;
+        var replay = NativeCastInfoHelper.GetReplayState();
+        _castGuard.BeginFrame(in replay, dt);
 
         if (previewMode != UnitFramePreviewMode.Off)
             return BuildPreviewSnapshot(cfg, previewMode, dt, ctx.JobId);
@@ -324,7 +331,7 @@ internal sealed unsafe class UnitFrameState
         if (cfg.ShowEmbeddedCastBar && ch != null)
         {
             var ci = ch->GetCastInfo();
-            if (ci != null && ci->IsCasting && ci->TotalCastTime > 0.05f)
+            if (_castGuard.IsCastActive(obj->EntityId, ch, ci, in replay, dt))
             {
                 hasCast = true;
                 var meta = resolver.ResolveAction((ActionType)ci->ActionType, ci->ActionId);
@@ -332,6 +339,28 @@ internal sealed unsafe class UnitFrameState
                 castProgress = Math.Clamp(ci->CurrentCastTime / ci->TotalCastTime, 0f, 1f);
                 castRemaining = MathF.Max(0f, ci->TotalCastTime - ci->CurrentCastTime);
                 castInterruptible = ci->Interruptible;
+            }
+        }
+
+        uint enemyIconId = 0;
+        if (isHostile && cfg.ShowEnemyIcon)
+        {
+            enemyIconId = obj->NamePlateIconId;
+            if (enemyIconId == 0)
+            {
+                var npNum = NamePlateNumberArray.Instance();
+                if (npNum != null)
+                {
+                    var objData = npNum->ObjectData;
+                    int npCount = Math.Clamp(npNum->ActiveNamePlateCount, 0, objData.Length);
+                    for (int i = 0; i < npCount; i++)
+                    {
+                        if (objData[i].EntityId != obj->EntityId) continue;
+                        if (objData[i].NameIconId > 0)
+                            enemyIconId = (uint)objData[i].NameIconId;
+                        break;
+                    }
+                }
             }
         }
 
@@ -368,7 +397,8 @@ internal sealed unsafe class UnitFrameState
             castName: castName,
             castProgress: castProgress,
             castRemaining: castRemaining,
-            castInterruptible: castInterruptible);
+            castInterruptible: castInterruptible,
+            enemyIconId: enemyIconId);
     }
 
     private static void ScanInvulnStatuses(Character* ch, out InvulnAlertKind kind, out string label)
@@ -458,7 +488,8 @@ internal sealed unsafe class UnitFrameState
             castName: "毁灭死刑",
             castProgress: 0.62f,
             castRemaining: 1.9f,
-            castInterruptible: false);
+            castInterruptible: false,
+            enemyIconId: isEnemy ? 61703u : 0u);
     }
 
     private UnitFrameSnapshot BuildPreviewSnapshot(UnitFrameConfig cfg, UnitFramePreviewMode mode, float dt, byte localJobId)
@@ -549,12 +580,14 @@ internal sealed unsafe class UnitFrameState
             castName: "坦克死刑",
             castProgress: (_previewClock * 0.35f) % 1f,
             castRemaining: 3.0f * (1f - ((_previewClock * 0.35f) % 1f)),
-            castInterruptible: mode == UnitFramePreviewMode.LowHpAlert);
+            castInterruptible: mode == UnitFramePreviewMode.LowHpAlert,
+            enemyIconId: isEnemy ? 61703u : 0u);
     }
 
     public void Reset()
     {
         _lastEntityId = 0;
         _trailPct = 1f;
+        _castGuard.Reset();
     }
 }

@@ -3,6 +3,7 @@ using FElvUI.Modules.EnemyList;
 using FElvUI.Modules.NamePlates;
 using FElvUI.Modules.PartyList;
 using FElvUI.Modules.PlayerCastBar;
+using FElvUI.Modules.TargetCastBar;
 using FElvUI.Modules.UnitFrames;
 
 namespace FElvUI.Core;
@@ -75,8 +76,8 @@ internal static class ThemePresetCatalog
         new ThemePresetDefinition
         {
             Id = GlobalThemePreset.ObsidianRaid,
-            DisplayName = "暗曜高难 (Obsidian Raid)",
-            Subtitle = "深黑曜石暗底 + 暗黑血条 + 职业色名字，护盾与机制极度醒目",
+            DisplayName = "暗曜高难",
+            Subtitle = "深黑底板 + 暗黑血条 + 职业色名字",
             Swatches = [Rgb(0x10, 0x12, 0x16), Rgb(0x2A, 0x2E, 0x37), Rgb(0x4A, 0x8F, 0xE7), Rgb(0x34, 0xD3, 0x99)],
             BarTexture = BarTextureStyle.Minimalist,
             DarkModeHealth = true,
@@ -119,8 +120,8 @@ internal static class ThemePresetCatalog
         new ThemePresetDefinition
         {
             Id = GlobalThemePreset.FrostedGlass,
-            DisplayName = "现代毛玻璃 (Frosted Glass)",
-            Subtitle = "半透明蓝灰底板 + 细白微光描边 + 冰白顶光玻璃材质",
+            DisplayName = "现代毛玻璃",
+            Subtitle = "半透明蓝灰底板 + 微光细边框",
             Swatches = [Rgb(0x16, 0x1D, 0x2B, 0.85f), Rgb(0x9A, 0xB8, 0xD8, 0.70f), Rgb(0x56, 0xB4, 0xE9), Rgb(0x7D, 0xD3, 0xFC)],
             BarTexture = BarTextureStyle.GlassFrost,
             DarkModeHealth = false,
@@ -163,8 +164,8 @@ internal static class ThemePresetCatalog
         new ThemePresetDefinition
         {
             Id = GlobalThemePreset.EorzeaGold,
-            DisplayName = "艾欧泽亚暗金 (Eorzea Gold)",
-            Subtitle = "深海蓝炭底 + 典雅暗香槟金边框 + 丝绸微倒角质感",
+            DisplayName = "艾欧泽亚暗金",
+            Subtitle = "深海蓝炭底 + 暗金边框 + 丝绸光泽",
             Swatches = [Rgb(0x0D, 0x10, 0x18), Rgb(0xA6, 0x8C, 0x58), Rgb(0xD8, 0xA2, 0x4A), Rgb(0xF2, 0xD2, 0x8B)],
             BarTexture = BarTextureStyle.SilkBevel,
             DarkModeHealth = false,
@@ -207,8 +208,8 @@ internal static class ThemePresetCatalog
         new ThemePresetDefinition
         {
             Id = GlobalThemePreset.NeonTactical,
-            DisplayName = "赛博战术 (Neon Tactical)",
-            Subtitle = "深靛黑底 + 霓虹青描边 + 微斜纹科技肌理 + 暗黑血条",
+            DisplayName = "赛博战术",
+            Subtitle = "深靛黑底 + 霓虹青边框 + 微斜纹材质",
             Swatches = [Rgb(0x08, 0x0B, 0x12), Rgb(0x00, 0xD4, 0xFF), Rgb(0xFF, 0x2E, 0x93), Rgb(0x1A, 0x22, 0x33)],
             BarTexture = BarTextureStyle.TechStripe,
             DarkModeHealth = true,
@@ -251,8 +252,8 @@ internal static class ThemePresetCatalog
         new ThemePresetDefinition
         {
             Id = GlobalThemePreset.NordicMatte,
-            DisplayName = "北欧莫兰迪 (Nordic Matte)",
-            Subtitle = "柔和极夜蓝灰 + 低饱和耐看职业色 + 极简哑光质感",
+            DisplayName = "北欧莫兰迪",
+            Subtitle = "极夜蓝灰 + 低饱和职业色 + 极简哑光",
             Swatches = [Rgb(0x1E, 0x22, 0x2E), Rgb(0x81, 0xA1, 0xC1), Rgb(0x88, 0xC0, 0xD0), Rgb(0xEB, 0xCB, 0x8B)],
             BarTexture = BarTextureStyle.Minimalist,
             DarkModeHealth = false,
@@ -295,8 +296,8 @@ internal static class ThemePresetCatalog
         new ThemePresetDefinition
         {
             Id = GlobalThemePreset.ClassicElvUi,
-            DisplayName = "经典 ElvUI (Classic)",
-            Subtitle = "经典柔和立体光泽 + 1px 纯黑框 + 暖橙读条与标准职业色",
+            DisplayName = "经典 ElvUI",
+            Subtitle = "柔和光泽 + 纯黑框 + 标准职业色",
             Swatches = [Rgb(0x14, 0x15, 0x19), Rgb(0xD9, 0x8A, 0x2B), Rgb(0x3A, 0x82, 0x64), Rgb(0x54, 0x5C, 0xE0)],
             BarTexture = BarTextureStyle.Smooth,
             DarkModeHealth = false,
@@ -434,6 +435,27 @@ internal static class ThemePresetCatalog
 
         // NamePlates
         ApplyToNamePlates(cfg.NamePlates, p, applyBorderThickness);
+
+        // TargetCastBar
+        ApplyToTargetCastBar(cfg.TargetCastBar, p, applyBorderThickness);
+    }
+
+    internal static void ApplyToTargetCastBar(TargetCastBarConfig tcb, ThemePresetDefinition p, bool applyBorderThickness)
+    {
+        tcb.BarTexture = p.BarTexture;
+        if (applyBorderThickness) tcb.BorderThickness = p.BorderThickness;
+        tcb.BackgroundColor = p.Background;
+        tcb.BorderColor = p.Border;
+        tcb.EnemyCastColor = p.CastNormal;
+        tcb.InterruptibleCastColor = p.CastInterrupted;
+        tcb.FriendlyCastColor = p.CustomHp;
+        tcb.InterruptedColor = p.CastInterrupted;
+        tcb.CompletedColor = p.CastCompleted;
+        tcb.SparkColor = p.Spark;
+        tcb.SpellNameColor = p.NameText;
+        tcb.SpellNameOutlineColor = p.TextOutline;
+        tcb.CastTimeColor = p.HpText;
+        tcb.CastTimeOutlineColor = p.TextOutline;
     }
 
     internal static void ApplyToNamePlates(NamePlateConfig np, ThemePresetDefinition p, bool applyBorderThickness)

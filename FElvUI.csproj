@@ -8,9 +8,9 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>FElvUI</AssemblyName>
     <RootNamespace>FElvUI</RootNamespace>
-    <Version>1.2.0</Version>
-    <AssemblyVersion>1.2.0.0</AssemblyVersion>
-    <FileVersion>1.2.0.0</FileVersion>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
     <Optimize>true</Optimize>
     <DebugType>portable</DebugType>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -36,8 +36,9 @@
   </ItemGroup>
 
   <Target Name="DeployToTools" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(SkipDeploy)' != 'true'">
-    <MakeDir Directories="$(DeployDir)" />
+    <MakeDir Directories="$(DeployDir);$(DeployDir)\images" />
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).dll;$(TargetDir)$(AssemblyName).json;$(TargetDir)KamiToolKit.dll" DestinationFolder="$(DeployDir)" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="images\icon.png" DestinationFolder="$(DeployDir)\images" SkipUnchangedFiles="false" Condition="Exists('images\icon.png')" />
     <Message Importance="High" Text="Deployed $(AssemblyName) to $(DeployDir)" />
   </Target>
 

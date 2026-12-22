@@ -8,8 +8,23 @@ public enum JobColorScheme
     NordicSoft = 1,
 }
 
+public enum JobIconStyle
+{
+    FramedSquare = 0,       // 方框底色职业图标 (62100 + JobId)
+    GlowingTransparent = 1, // 透明发光职业图标 (62000 + JobId)
+}
+
 internal static class JobPalette
 {
+    public static readonly string[] JobIconStyleLabels =
+    [
+        "方框底色图标",
+        "透明发光图标",
+    ];
+
+    public static uint GetJobIconId(uint classJobId, JobIconStyle style)
+        => classJobId == 0 ? 0u : (style == JobIconStyle.GlowingTransparent ? 62000u + classJobId : 62100u + classJobId);
+
     public static JobColorScheme ActiveScheme { get; set; } = JobColorScheme.Standard;
 
     public static readonly Vector4 HostileColor  = FromRgb(0xC2, 0x3B, 0x3B);
@@ -31,7 +46,14 @@ internal static class JobPalette
     public static Vector4 GetReadableNameColor(uint classJobId)
     {
         var c = GetJobColor(classJobId);
-        return LiftForDarkBackground(c, 0.28f);
+        var lifted = LiftForDarkBackground(c, 0.30f);
+        float luma = 0.2126f * lifted.X + 0.7152f * lifted.Y + 0.0722f * lifted.Z;
+        if (luma < 0.62f)
+        {
+            float needed = System.Math.Clamp((0.62f - luma) / System.MathF.Max(0.05f, 1f - luma), 0f, 0.62f);
+            lifted = LiftForDarkBackground(lifted, needed);
+        }
+        return lifted;
     }
 
     public static Vector4 LiftForDarkBackground(Vector4 color, float amount = 0.24f)
@@ -135,6 +157,19 @@ internal static class JobPalette
         40 => "SGE", 41 => "VPR", 42 => "PCT",
         8 => "CRP", 9 => "BSM", 10 => "ARM", 11 => "GSM", 12 => "LTW", 13 => "WVR", 14 => "ALC", 15 => "CUL",
         16 => "MIN", 17 => "BTN", 18 => "FSH",
+        _ => string.Empty,
+    };
+
+    public static string GetJobChineseName(uint classJobId) => classJobId switch
+    {
+        1 => "剑术", 19 => "骑士", 3 => "斧术", 21 => "战士", 32 => "暗骑", 37 => "绝枪",
+        6 => "幻术", 24 => "白魔", 28 => "学者", 33 => "占星", 40 => "贤者",
+        2 => "格斗", 20 => "武僧", 4 => "枪术", 22 => "龙骑", 29 => "双剑", 30 => "忍者",
+        34 => "武士", 39 => "钐镰", 41 => "蝰蛇",
+        5 => "弓箭", 23 => "诗人", 31 => "机工", 38 => "舞者",
+        7 => "咒术", 25 => "黑魔", 26 => "秘术", 27 => "召唤", 35 => "赤魔", 36 => "青魔", 42 => "绘灵",
+        8 => "刻木", 9 => "锻铁", 10 => "铸甲", 11 => "雕金", 12 => "制革", 13 => "裁衣", 14 => "炼金", 15 => "烹调",
+        16 => "采矿", 17 => "园艺", 18 => "捕鱼",
         _ => string.Empty,
     };
 

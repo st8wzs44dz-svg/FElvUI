@@ -21,19 +21,24 @@ using KtkResNode = KamiToolKit.Nodes.ResNode;
 namespace FElvUI.Modules.EnemyList;
 
 /// <summary>
-/// Single native enemy enmity row node:
-/// left threat slot (with tank aggro-loss inversion alert), crisp HP bar + damage trail + focus/selected markers,
-/// dynamic expanding embedded castbar with interruptible pulse alert, up to 3 own-DoT / raid-mitigation
-/// status icons with native SeString tooltips, and native left/right click + &lt;mo&gt; hover interaction.
+/// Redesigned native enemy list row node:
+/// compact threat indicator (4px minimal strip / native FFXIV square-triangle-circle icon / letter-badge tint / percent badge),
+/// native system A~G letter badge or inline prefix, crisp HP bar + damage trail + focus/selected markers,
+/// high-readability enemy castbar with spell icon (below or outside left/right with zero row jump),
+/// up to 3 own-DoT / raid-mitigation status icons with native SeString tooltips, and native left/right click + &lt;mo&gt; hover.
 /// </summary>
 internal sealed unsafe class EnemyListRowNode : KtkResNode
 {
+    private const string NativeEnemyListTexPath = "ui/uld/EnemyList.tex";
+
     private sealed class StatusSlot
     {
+        public required TextureImageNode Glow;
         public required BackgroundImageNode Border;
         public required SimpleImageNode Icon;
         public required TextNode TimerText;
 
+        public Texture* BoundGlowTex;
         public uint LoadedIconId;
         public uint CroppedIconId;
         public PartyStatusIconStyle LastStyle;
@@ -49,9 +54,15 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
     private readonly IPluginLog _log;
 
     private readonly BackgroundImageNode _outerBorder;
+    private readonly BackgroundImageNode _threatStrip;
     private readonly BackgroundImageNode _enmitySlotBg;
+    private readonly SimpleImageNode     _nativeThreatIcon;
     private readonly TextNode            _enmityText;
     private readonly BackgroundImageNode _enmityDivider;
+
+    private readonly BackgroundImageNode _letterSlotBg;
+    private readonly TextNode            _letterText;
+    private readonly BackgroundImageNode _letterDivider;
 
     private readonly BackgroundImageNode _hpBg;
     private readonly BackgroundImageNode _damageTrail;
@@ -60,9 +71,11 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
     private readonly TextNode            _nameText;
     private readonly TextNode            _hpText;
 
+    private readonly BackgroundImageNode _castOuterBorder;
     private readonly BackgroundImageNode _castDivider;
     private readonly BackgroundImageNode _castBg;
     private readonly TextureImageNode    _castFill;
+    private readonly SimpleImageNode     _castIcon;
     private readonly TextNode            _castNameText;
     private readonly TextNode            _castTimeText;
 
@@ -78,6 +91,10 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
 
     private Texture* _boundHpTex;
     private Texture* _boundCastTex;
+    private uint _loadedCastIconId;
+    private bool _nativeThreatTexLoaded;
+    private int _lastThreatPartIdx = -1;
+    private Vector2 _lastThreatTexSize;
 
     private uint _lastNameFs;
     private FontType _lastNameFt;
@@ -89,6 +106,9 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
 
     private uint _lastEnmFs;
     private string _lastEnmStr = string.Empty;
+
+    private uint _lastLetterFs;
+    private string _lastLetterStr = string.Empty;
 
     private uint _lastCastFs;
     private string _lastCastNameStr = string.Empty;
@@ -102,10 +122,16 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
         IsVisible = false;
 
         _outerBorder = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = true };
-        _outerBorder.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_outerBorder);
 
-        _enmitySlotBg = new BackgroundImageNode { Color = cfg.ThreatTopColor, IsVisible = true };
-        _enmitySlotBg.AttachNode(this, NodePosition.AsLastChild);
+        _threatStrip = new BackgroundImageNode { Color = cfg.ThreatTopColor, IsVisible = false };
+        AttachVisual(_threatStrip);
+
+        _enmitySlotBg = new BackgroundImageNode { Color = cfg.ThreatTopColor, IsVisible = false };
+        AttachVisual(_enmitySlotBg);
+
+        _nativeThreatIcon = new SimpleImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
+        AttachVisual(_nativeThreatIcon);
 
         _lastEnmFs = 9;
         _enmityText = new TextNode
@@ -116,24 +142,44 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             TextFlags = TextFlags.Edge,
             TextColor = Vector4.One,
             TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
-            IsVisible = true,
+            IsVisible = false,
         };
-        _enmityText.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_enmityText);
 
-        _enmityDivider = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = true };
-        _enmityDivider.AttachNode(this, NodePosition.AsLastChild);
+        _enmityDivider = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
+        AttachVisual(_enmityDivider);
+
+        // Native system A~G letter badge slot
+        _letterSlotBg = new BackgroundImageNode { Color = cfg.LetterBadgeBgColor, IsVisible = false };
+        AttachVisual(_letterSlotBg);
+
+        _lastLetterFs = 12;
+        _letterText = new TextNode
+        {
+            FontType = FontType.Axis,
+            FontSize = _lastLetterFs,
+            AlignmentType = AlignmentType.Center,
+            TextFlags = TextFlags.Edge,
+            TextColor = cfg.LetterBadgeTextColor,
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
+            IsVisible = false,
+        };
+        AttachVisual(_letterText);
+
+        _letterDivider = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
+        AttachVisual(_letterDivider);
 
         _hpBg = new BackgroundImageNode { Color = cfg.BackgroundColor, IsVisible = true };
-        _hpBg.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_hpBg);
 
         _damageTrail = new BackgroundImageNode { Color = cfg.DamageTrailColor, IsVisible = false };
-        _damageTrail.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_damageTrail);
 
         _hpFill = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, IsVisible = false };
-        _hpFill.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_hpFill);
 
         _selectedStrip = new BackgroundImageNode { Color = cfg.SelectedIndicatorColor, IsVisible = false };
-        _selectedStrip.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_selectedStrip);
 
         _lastNameFt = EnemyListConfig.ToFontType(cfg.NameFont);
         _lastNameFs = (uint)Math.Clamp(cfg.NameFontSize, 8, 24);
@@ -147,7 +193,7 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             TextOutlineColor = cfg.TextOutlineColor,
             IsVisible = true,
         };
-        _nameText.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_nameText);
 
         _lastHpFt = EnemyListConfig.ToFontType(cfg.HpFont);
         _lastHpFs = (uint)Math.Clamp(cfg.HpFontSize, 8, 24);
@@ -161,19 +207,25 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             TextOutlineColor = cfg.TextOutlineColor,
             IsVisible = true,
         };
-        _hpText.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_hpText);
 
-        // Embedded castbar nodes
+        // Clear enemy castbar nodes (supports BelowBar, OutsideRight, OutsideLeft)
+        _castOuterBorder = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
+        AttachVisual(_castOuterBorder);
+
         _castDivider = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
-        _castDivider.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_castDivider);
 
         _castBg = new BackgroundImageNode { Color = cfg.BackgroundColor, IsVisible = false };
-        _castBg.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_castBg);
 
         _castFill = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, IsVisible = false };
-        _castFill.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_castFill);
 
-        _lastCastFs = (uint)Math.Clamp(cfg.CastFontSize, 7, 18);
+        _castIcon = new SimpleImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
+        AttachVisual(_castIcon);
+
+        _lastCastFs = (uint)Math.Clamp(cfg.CastFontSize, 8, 18);
         _castNameText = new TextNode
         {
             FontType = FontType.Axis,
@@ -184,7 +236,7 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
             IsVisible = false,
         };
-        _castNameText.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_castNameText);
 
         _castTimeText = new TextNode
         {
@@ -196,13 +248,16 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             TextOutlineColor = new Vector4(0f, 0f, 0f, 0.96f),
             IsVisible = false,
         };
-        _castTimeText.AttachNode(this, NodePosition.AsLastChild);
+        AttachVisual(_castTimeText);
 
         // Status icon slots (up to 3 own DoTs / key raid mitigations)
         for (int i = 0; i < EnemyEntrySnapshot.MaxStatuses; i++)
         {
+            var glowNode = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
+            AttachVisual(glowNode);
+
             var borderNode = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
-            borderNode.AttachNode(this, NodePosition.AsLastChild);
+            AttachVisual(borderNode);
 
             var iconNode = new SimpleImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
             iconNode.AttachNode(this, NodePosition.AsLastChild);
@@ -217,7 +272,7 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
                 TextOutlineColor = new Vector4(0f, 0f, 0f, 0.98f),
                 IsVisible = false,
             };
-            timerNode.AttachNode(this, NodePosition.AsLastChild);
+            AttachVisual(timerNode);
 
             int slotIndex = i;
             iconNode.AddEvent(AtkEventType.MouseOver, (_, _, _, _, _) => OnStatusMouseOver(slotIndex));
@@ -227,6 +282,7 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
 
             _statusSlots[i] = new StatusSlot
             {
+                Glow = glowNode,
                 Border = borderNode,
                 Icon = iconNode,
                 TimerText = timerNode,
@@ -268,12 +324,16 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
         EnsureTexturesBound();
 
         float border = MathF.Round(Math.Clamp(_cfg.BorderThickness, 0f, 3f) * scale);
-        float rowW = MathF.Max(100f, MathF.Round(_cfg.RowWidth * scale));
-        float baseRowH = MathF.Max(16f, MathF.Round(_cfg.RowHeight * scale));
+        float rowW = MathF.Max(110f, MathF.Round(_cfg.RowWidth * scale));
+        float baseRowH = MathF.Max(18f, MathF.Round(_cfg.RowHeight * scale));
+
         bool showCast = _cfg.ShowCastBar && e.IsCasting;
-        float castH = showCast ? MathF.Max(7f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 7f, 24f) * scale)) : 0f;
-        float castDivH = showCast ? MathF.Max(1f, border) : 0f;
-        float rowH = baseRowH + castDivH + castH;
+        bool belowCast = showCast && _cfg.CastBarPlacement == EnemyCastBarPlacement.BelowBar;
+        bool outsideCast = showCast && (_cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideLeft || _cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideRight);
+
+        float castH = showCast ? MathF.Max(10f, MathF.Round(Math.Clamp(_cfg.CastBarHeight, 10f, 26f) * scale)) : 0f;
+        float castDivH = belowCast ? MathF.Max(1f, border) : 0f;
+        float rowH = baseRowH + castDivH + (belowCast ? castH : 0f);
         actualHeight = rowH;
         Size = new Vector2(rowW, rowH);
 
@@ -284,7 +344,7 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
         if (showCast && e.CastInterruptible && _cfg.InterruptibleBorderAlert)
             borderColor = Vector4.Lerp(_cfg.InterruptibleCastColor, Vector4.One, pulsePhase * 0.45f);
         else if (e.IsTankLostAggro && _cfg.TankLostAggroBorderAlert)
-            borderColor = _cfg.TankLostColor;
+            borderColor = Vector4.Lerp(_cfg.TankLostColor, Vector4.One, pulsePhase * 0.25f);
         else if (_cfg.ShowSelectedIndicator && e.IsSelectedTarget)
             borderColor = _cfg.SelectedIndicatorColor;
 
@@ -293,25 +353,79 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
         _outerBorder.Color = borderColor;
 
         float hpAreaH = MathF.Max(10f, baseRowH - border * 2f);
+        float fullInnerH = MathF.Max(hpAreaH, rowH - border * 2f);
         float barX = border;
         float barW = MathF.Max(40f, rowW - border * 2f);
+        float leftStripOffset = 0f;
 
-        // Left enmity slot
-        if (_cfg.ShowEnmitySlot)
+        // 1) Compact threat indicator
+        switch (_cfg.ThreatIndicatorStyle)
         {
-            float slotW = MathF.Max(18f, MathF.Round(24f * scale));
-            _enmitySlotBg.IsVisible = true;
-            _enmitySlotBg.Position = new Vector2(border, border);
-            _enmitySlotBg.Size = new Vector2(slotW, hpAreaH);
-            _enmitySlotBg.Color = threatColor;
-
-            _enmityDivider.IsVisible = border > 0f;
-            _enmityDivider.Position = new Vector2(border + slotW, border);
-            _enmityDivider.Size = new Vector2(border, hpAreaH);
-            _enmityDivider.Color = borderColor;
-
-            if (_cfg.ShowEnmityPercent)
+            case EnemyThreatIndicatorStyle.MinimalStrip:
             {
+                float stripW = MathF.Max(3f, MathF.Round(4f * scale));
+                _threatStrip.IsVisible = true;
+                _threatStrip.Position = new Vector2(border, border);
+                _threatStrip.Size = new Vector2(stripW, fullInnerH);
+                _threatStrip.Color = e.IsTankLostAggro
+                    ? Vector4.Lerp(_cfg.TankLostColor, Vector4.One, pulsePhase * 0.30f)
+                    : threatColor;
+
+                _enmitySlotBg.IsVisible = false;
+                _nativeThreatIcon.IsVisible = false;
+                _enmityText.IsVisible = false;
+                _enmityDivider.IsVisible = border > 0f;
+                _enmityDivider.Position = new Vector2(border + stripW, border);
+                _enmityDivider.Size = new Vector2(border, fullInnerH);
+                _enmityDivider.Color = borderColor;
+
+                leftStripOffset = stripW + border;
+                barX += leftStripOffset;
+                barW = MathF.Max(40f, barW - leftStripOffset);
+                break;
+            }
+            case EnemyThreatIndicatorStyle.NativeShapeIcon:
+            {
+                EnsureNativeThreatIcon(e.EnmityPct);
+                float slotW = MathF.Max(16f, MathF.Round(20f * scale));
+                float iconSz = MathF.Max(12f, MathF.Min(slotW - 2f, hpAreaH - 2f));
+
+                _threatStrip.IsVisible = false;
+                _enmitySlotBg.IsVisible = true;
+                _enmitySlotBg.Position = new Vector2(border, border);
+                _enmitySlotBg.Size = new Vector2(slotW, hpAreaH);
+                _enmitySlotBg.Color = _cfg.BackgroundColor;
+
+                _nativeThreatIcon.IsVisible = true;
+                _nativeThreatIcon.Position = new Vector2(
+                    MathF.Round(border + (slotW - iconSz) * 0.5f),
+                    MathF.Round(border + (hpAreaH - iconSz) * 0.5f));
+                _nativeThreatIcon.Size = new Vector2(iconSz, iconSz);
+                _nativeThreatIcon.Color = e.IsTankLostAggro
+                    ? Vector4.Lerp(Vector4.One, _cfg.TankLostColor, pulsePhase * 0.60f)
+                    : Vector4.One;
+
+                _enmityText.IsVisible = false;
+                _enmityDivider.IsVisible = border > 0f;
+                _enmityDivider.Position = new Vector2(border + slotW, border);
+                _enmityDivider.Size = new Vector2(border, hpAreaH);
+                _enmityDivider.Color = borderColor;
+
+                barX += slotW + border;
+                barW = MathF.Max(40f, barW - slotW - border);
+                break;
+            }
+            case EnemyThreatIndicatorStyle.PercentBadge:
+            {
+                float slotW = MathF.Max(18f, MathF.Round(24f * scale));
+                _threatStrip.IsVisible = false;
+                _nativeThreatIcon.IsVisible = false;
+
+                _enmitySlotBg.IsVisible = true;
+                _enmitySlotBg.Position = new Vector2(border, border);
+                _enmitySlotBg.Size = new Vector2(slotW, hpAreaH);
+                _enmitySlotBg.Color = threatColor;
+
                 uint eFs = (uint)Math.Clamp(MathF.Round(9f * scale), 7f, 16f);
                 if (eFs != _lastEnmFs) { _lastEnmFs = eFs; _enmityText.FontSize = eFs; }
                 string eStr = e.IsTankLostAggro ? "!" : e.EnmityPct.ToString(CultureInfo.InvariantCulture);
@@ -323,23 +437,66 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
                     _lastEnmStr = eStr;
                     _enmityText.String = eStr;
                 }
+
+                _enmityDivider.IsVisible = border > 0f;
+                _enmityDivider.Position = new Vector2(border + slotW, border);
+                _enmityDivider.Size = new Vector2(border, hpAreaH);
+                _enmityDivider.Color = borderColor;
+
+                barX += slotW + border;
+                barW = MathF.Max(40f, barW - slotW - border);
+                break;
             }
-            else
-            {
+            default: // LetterBadgeColor or Hidden
+                _threatStrip.IsVisible = false;
+                _enmitySlotBg.IsVisible = false;
+                _nativeThreatIcon.IsVisible = false;
                 _enmityText.IsVisible = false;
+                _enmityDivider.IsVisible = false;
+                break;
+        }
+
+        // 2) Native system A~G letter badge slot (keeps all HP bars cleanly aligned)
+        bool showLetterBadge = _cfg.LetterStyle == EnemyLetterStyle.BadgeSlot;
+        if (showLetterBadge)
+        {
+            float letterW = MathF.Max(16f, MathF.Round(18f * scale));
+            bool tintByThreat = _cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.LetterBadgeColor;
+
+            _letterSlotBg.IsVisible = true;
+            _letterSlotBg.Position = new Vector2(barX, border);
+            _letterSlotBg.Size = new Vector2(letterW, hpAreaH);
+            _letterSlotBg.Color = tintByThreat ? threatColor : _cfg.LetterBadgeBgColor;
+
+            uint lFs = (uint)Math.Clamp(MathF.Round(12f * scale), 9f, 18f);
+            if (lFs != _lastLetterFs) { _lastLetterFs = lFs; _letterText.FontSize = lFs; }
+            string lStr = string.IsNullOrEmpty(e.TargetLetter) ? "-" : ActionMetadataResolver.ToBoxedLetterGlyph(e.TargetLetter);
+            _letterText.IsVisible = true;
+            _letterText.TextColor = tintByThreat ? Vector4.One : _cfg.LetterBadgeTextColor;
+            _letterText.Position = new Vector2(barX, MathF.Round(border + (hpAreaH - (lFs + 2f)) * 0.5f));
+            _letterText.Size = new Vector2(letterW, lFs + 2f);
+            if (!string.Equals(_lastLetterStr, lStr, StringComparison.Ordinal))
+            {
+                _lastLetterStr = lStr;
+                _letterText.String = lStr;
             }
 
-            barX = border + slotW + border;
-            barW = MathF.Max(40f, rowW - slotW - border * 3f);
+            _letterDivider.IsVisible = border > 0f;
+            _letterDivider.Position = new Vector2(barX + letterW, border);
+            _letterDivider.Size = new Vector2(border, hpAreaH);
+            _letterDivider.Color = borderColor;
+
+            barX += letterW + border;
+            barW = MathF.Max(40f, barW - letterW - border);
         }
         else
         {
-            _enmitySlotBg.IsVisible = false;
-            _enmityDivider.IsVisible = false;
-            _enmityText.IsVisible = false;
+            _letterSlotBg.IsVisible = false;
+            _letterText.IsVisible = false;
+            _letterDivider.IsVisible = false;
         }
 
-        // HP bar + damage trail
+        // 3) HP bar + damage trail
         _hpBg.Position = new Vector2(barX, border);
         _hpBg.Size = new Vector2(barW, hpAreaH);
         _hpBg.Color = _cfg.BackgroundColor;
@@ -376,10 +533,10 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             _selectedStrip.IsVisible = false;
         }
 
-        // Name & HP text
+        // 4) Name & HP text
         float padX = MathF.Round(5f * scale);
-        uint nFs = (uint)Math.Clamp(MathF.Round(_cfg.NameFontSize * scale), 8f, 24f);
-        uint hFs = (uint)Math.Clamp(MathF.Round(_cfg.HpFontSize * scale), 8f, 24f);
+        uint nFs = (uint)Math.Clamp(MathF.Round(_cfg.NameFontSize * scale), 6f, 56f);
+        uint hFs = (uint)Math.Clamp(MathF.Round(_cfg.HpFontSize * scale), 6f, 56f);
         FontType nFt = EnemyListConfig.ToFontType(_cfg.NameFont);
         FontType hFt = EnemyListConfig.ToFontType(_cfg.HpFont);
 
@@ -391,11 +548,18 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
         string rawName = _cfg.MaxNameChars > 0 && e.Name.Length > _cfg.MaxNameChars
             ? e.Name[.._cfg.MaxNameChars]
             : e.Name;
-        string dispName = (_cfg.ShowFocusTag && e.IsFocusTarget) ? $"[F] {rawName}" : rawName;
+        string prefix = string.Empty;
+        if (_cfg.LetterStyle == EnemyLetterStyle.InlinePrefix && !string.IsNullOrEmpty(e.TargetLetter))
+            prefix += $"{ActionMetadataResolver.ToBoxedLetterGlyph(e.TargetLetter)} ";
+        if (_cfg.ShowFocusTag && e.IsFocusTarget)
+            prefix += "[F] ";
+        string dispName = prefix + rawName;
 
         string hpStr = FormatHpText(e);
         bool showHp = !string.IsNullOrEmpty(hpStr);
-        float hpBoxW = showHp ? MathF.Min(barW * 0.48f, MathF.Round(72f * scale)) : 0f;
+        float hpBoxW = showHp
+            ? UiTextLayoutHelper.EstimateTextWidth(hpStr, hFs, 6f * scale, 26f * scale, barW * 0.52f)
+            : 0f;
         float nameBoxW = MathF.Max(24f, barW - padX * 2f - (showHp ? hpBoxW + 2f : 0f));
         float textBoxH = MathF.Max(hpAreaH, MathF.Max(nFs, hFs) + 4f);
         float textY = MathF.Round(border + (hpAreaH - textBoxH) * 0.5f);
@@ -435,78 +599,171 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             _hpText.IsVisible = false;
         }
 
-        // Embedded castbar
-        if (showCast)
+        // 5) High-readability enemy castbar (BelowBar or OutsideRight/OutsideLeft)
+        float outsideCastShiftW = 0f;
+        if (belowCast)
         {
-            float inW = MathF.Max(40f, rowW - border * 2f);
+            float cX = border + leftStripOffset;
+            float inW = MathF.Max(40f, rowW - border * 2f - leftStripOffset);
             float divY = baseRowH - border;
             float castY = divY + castDivH;
 
+            _castOuterBorder.IsVisible = false;
+
             _castDivider.IsVisible = true;
-            _castDivider.Position = new Vector2(border, divY);
+            _castDivider.Position = new Vector2(cX, divY);
             _castDivider.Size = new Vector2(inW, castDivH);
             _castDivider.Color = borderColor;
 
-            _castBg.IsVisible = true;
-            _castBg.Position = new Vector2(border, castY);
-            _castBg.Size = new Vector2(inW, castH);
-            _castBg.Color = _cfg.BackgroundColor;
+            RenderCastBarBody(e, cX, castY, inW, castH, scale, pulsePhase);
+        }
+        else if (outsideCast)
+        {
+            float cGap = MathF.Round(Math.Clamp(_cfg.CastBarOutsideGap, 0f, 20f) * scale);
+            float cW = MathF.Max(80f, MathF.Round(Math.Clamp(_cfg.CastBarOutsideWidth, 80f, 280f) * scale));
+            float cH = MathF.Max(14f, castH + border * 2f);
+            float cX = _cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideLeft ? (-cW - cGap) : (rowW + cGap);
+            float cY = MathF.Round((baseRowH - cH) * 0.5f);
+            outsideCastShiftW = cW + cGap;
 
-            Vector4 castCol = e.CastInterruptible
-                ? Vector4.Lerp(_cfg.InterruptibleCastColor, Vector4.One, pulsePhase * 0.25f)
-                : _cfg.CastBarColor;
+            _castDivider.IsVisible = false;
+            _castOuterBorder.IsVisible = true;
+            _castOuterBorder.Position = new Vector2(cX, cY);
+            _castOuterBorder.Size = new Vector2(cW, cH);
+            _castOuterBorder.Color = e.CastInterruptible && _cfg.InterruptibleBorderAlert
+                ? Vector4.Lerp(_cfg.InterruptibleCastColor, Vector4.One, pulsePhase * 0.45f)
+                : _cfg.BorderColor;
 
-            float cw = MathF.Round(inW * Math.Clamp(e.CastProgress, 0f, 1f));
-            _castFill.IsVisible = cw >= 1f;
-            _castFill.Position = new Vector2(border, castY);
-            _castFill.Size = new Vector2(cw, castH);
-            _castFill.Color = castCol;
-
-            uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastFontSize * scale), 7f, 18f);
-            if (cFs != _lastCastFs)
-            {
-                _lastCastFs = cFs;
-                _castNameText.FontSize = cFs;
-                _castTimeText.FontSize = cFs;
-            }
-
-            float cTextH = MathF.Max(castH, cFs + 2f);
-            float cTextY = MathF.Round(castY + (castH - cTextH) * 0.5f);
-            float cTimeW = MathF.Round(30f * scale);
-            float cNameW = MathF.Max(20f, inW - cTimeW - MathF.Round(8f * scale));
-
-            string cName = e.CastInterruptible ? $"! {e.CastName}" : e.CastName;
-            _castNameText.IsVisible = true;
-            _castNameText.Position = new Vector2(border + MathF.Round(4f * scale), cTextY);
-            _castNameText.Size = new Vector2(cNameW, cTextH);
-            if (!string.Equals(_lastCastNameStr, cName, StringComparison.Ordinal))
-            {
-                _lastCastNameStr = cName;
-                _castNameText.String = cName;
-            }
-
-            string cTime = e.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture);
-            _castTimeText.IsVisible = true;
-            _castTimeText.Position = new Vector2(border + inW - cTimeW - MathF.Round(4f * scale), cTextY);
-            _castTimeText.Size = new Vector2(cTimeW, cTextH);
-            if (!string.Equals(_lastCastTimeStr, cTime, StringComparison.Ordinal))
-            {
-                _lastCastTimeStr = cTime;
-                _castTimeText.String = cTime;
-            }
+            float inW = MathF.Max(40f, cW - border * 2f);
+            float inH = MathF.Max(10f, cH - border * 2f);
+            RenderCastBarBody(e, cX + border, cY + border, inW, inH, scale, pulsePhase);
         }
         else
         {
+            _castOuterBorder.IsVisible = false;
             _castDivider.IsVisible = false;
             _castBg.IsVisible = false;
             _castFill.IsVisible = false;
+            _castIcon.IsVisible = false;
             _castNameText.IsVisible = false;
             _castTimeText.IsVisible = false;
         }
 
-        // Status icons (own DoTs & key raid mitigations)
-        collisionChanged |= UpdateStatusIcons(e, rowW, baseRowH, scale, disableCollision);
+        // 6) Status icons (own DoTs & key raid mitigations; shift outward when outside castbar shares the same side)
+        float statusShift = outsideCast &&
+            ((_cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideRight && _cfg.StatusPosition == EnemyStatusPosition.RightOfBar) ||
+             (_cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideLeft && _cfg.StatusPosition == EnemyStatusPosition.LeftOfBar))
+            ? outsideCastShiftW
+            : 0f;
+        collisionChanged |= UpdateStatusIcons(e, rowW, baseRowH, scale, disableCollision, statusShift);
         return collisionChanged;
+    }
+
+    private void RenderCastBarBody(
+        EnemyEntrySnapshot e,
+        float x,
+        float y,
+        float w,
+        float h,
+        float scale,
+        float pulsePhase)
+    {
+        _castBg.IsVisible = true;
+        _castBg.Position = new Vector2(x, y);
+        _castBg.Size = new Vector2(w, h);
+        _castBg.Color = _cfg.BackgroundColor;
+
+        float fillX = x;
+        float fillMaxW = w;
+        if (_cfg.ShowCastIcon && e.CastIconId != 0 && h >= 10f)
+        {
+            if (_loadedCastIconId != e.CastIconId)
+            {
+                _loadedCastIconId = e.CastIconId;
+                _castIcon.LoadIcon(e.CastIconId);
+            }
+            _castIcon.IsVisible = true;
+            _castIcon.Position = new Vector2(x, y);
+            _castIcon.Size = new Vector2(h, h);
+            fillX = x + h + 1f;
+            fillMaxW = MathF.Max(20f, w - h - 1f);
+        }
+        else
+        {
+            _castIcon.IsVisible = false;
+        }
+
+        Vector4 castCol = e.CastInterruptible
+            ? Vector4.Lerp(_cfg.InterruptibleCastColor, Vector4.One, pulsePhase * 0.25f)
+            : _cfg.CastBarColor;
+
+        float cw = MathF.Round(fillMaxW * Math.Clamp(e.CastProgress, 0f, 1f));
+        _castFill.IsVisible = cw >= 1f;
+        _castFill.Position = new Vector2(fillX, y);
+        _castFill.Size = new Vector2(cw, h);
+        _castFill.Color = castCol;
+
+        uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastFontSize * scale), 6f, 44f);
+        if (cFs != _lastCastFs)
+        {
+            _lastCastFs = cFs;
+            _castNameText.FontSize = cFs;
+            _castTimeText.FontSize = cFs;
+        }
+
+        float cTextH = MathF.Max(h, cFs + 2f);
+        float cTextY = MathF.Round(y + (h - cTextH) * 0.5f);
+        string cTime = e.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture);
+        float cTimeW = UiTextLayoutHelper.EstimateTextWidth(cTime, cFs, 4f * scale, 20f * scale, fillMaxW * 0.36f);
+        float cNameW = MathF.Max(20f, fillMaxW - cTimeW - MathF.Round(8f * scale));
+
+        string cName = e.CastInterruptible ? $"! {e.CastName}" : e.CastName;
+        _castNameText.IsVisible = true;
+        _castNameText.Position = new Vector2(fillX + MathF.Round(4f * scale), cTextY);
+        _castNameText.Size = new Vector2(cNameW, cTextH);
+        if (!string.Equals(_lastCastNameStr, cName, StringComparison.Ordinal))
+        {
+            _lastCastNameStr = cName;
+            _castNameText.String = cName;
+        }
+
+        _castTimeText.IsVisible = true;
+        _castTimeText.Position = new Vector2(fillX + fillMaxW - cTimeW - MathF.Round(4f * scale), cTextY);
+        _castTimeText.Size = new Vector2(cTimeW, cTextH);
+        if (!string.Equals(_lastCastTimeStr, cTime, StringComparison.Ordinal))
+        {
+            _lastCastTimeStr = cTime;
+            _castTimeText.String = cTime;
+        }
+    }
+
+    private void EnsureNativeThreatIcon(int enmityPct)
+    {
+        if (!_nativeThreatTexLoaded)
+        {
+            _nativeThreatTexLoaded = true;
+            _lastThreatPartIdx = -1;
+            _nativeThreatIcon.LoadTexture(NativeEnemyListTexPath, resolveTheme: false);
+        }
+
+        // Verified from ui/uld/enemylist.uld + enemylist_hr1.tex:
+        // [0] (0,80) green circle (<50%)
+        // [1] (24,80) yellow triangle (50..74%)
+        // [2] (48,80) orange inverted triangle (75..99%)
+        // [3] (72,80) red square (100% / aggro)
+        int partIdx = enmityPct >= 100 ? 3 : (enmityPct >= 75 ? 2 : (enmityPct >= 50 ? 1 : 0));
+        var actual = _nativeThreatIcon.ActualTextureSize;
+        if (actual.X < 64f || actual.Y < 64f) return;
+
+        if (partIdx == _lastThreatPartIdx && actual == _lastThreatTexSize)
+            return;
+
+        float sx = actual.X / 128f;
+        float sy = actual.Y / 168f;
+        _nativeThreatIcon.TextureCoordinates = new Vector2(MathF.Round(partIdx * 24f * sx), MathF.Round(80f * sy));
+        _nativeThreatIcon.TextureSize = new Vector2(MathF.Round(24f * sx), MathF.Round(24f * sy));
+        _lastThreatPartIdx = partIdx;
+        _lastThreatTexSize = actual;
     }
 
     private Vector4 ResolveThreatColor(EnemyEntrySnapshot e)
@@ -525,7 +782,8 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
         float rowW,
         float baseRowH,
         float scale,
-        bool disableCollision)
+        bool disableCollision,
+        float sideShift)
     {
         bool collisionChanged = false;
         float iconH = MathF.Max(14f, MathF.Round(_cfg.StatusIconSize * scale));
@@ -552,6 +810,7 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             if (i >= showCount)
             {
                 if (_hoveredStatusIndex == i) HideStatusTooltip();
+                slot.Glow.IsVisible = false;
                 slot.Border.IsVisible = false;
                 slot.Icon.IsVisible = false;
                 slot.TimerText.IsVisible = false;
@@ -598,8 +857,8 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             float boxW = iconW + ib * 2f;
             float boxH = iconH + ib * 2f;
             float sx = _cfg.StatusPosition == EnemyStatusPosition.LeftOfBar
-                ? MathF.Round(-(i + 1) * (boxW + gap) - 2f * scale)
-                : MathF.Round(rowW + 3f * scale + i * (boxW + gap));
+                ? MathF.Round(-sideShift - (i + 1) * (boxW + gap) - 2f * scale)
+                : MathF.Round(rowW + sideShift + 3f * scale + i * (boxW + gap));
             float sy = MathF.Round((baseRowH - boxH) * 0.5f);
 
             bool showBorder = isSquare;
@@ -608,7 +867,34 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             {
                 slot.Border.Position = new Vector2(sx, sy);
                 slot.Border.Size = new Vector2(boxW, boxH);
-                slot.Border.Color = st.IsRaidMit ? new Vector4(0.35f, 0.80f, 1.0f, 0.95f) : _cfg.BorderColor;
+                slot.Border.Color = _cfg.BorderColor;
+            }
+
+            if (st.IsRaidMit)
+            {
+                Texture* targetGlow = isSquare ? _textures.SquareGlowTexture : _textures.ShieldGlowDownTexture;
+                if (targetGlow != null)
+                {
+                    if (slot.BoundGlowTex != targetGlow)
+                    {
+                        slot.Glow.SetTexture(targetGlow);
+                        slot.BoundGlowTex = targetGlow;
+                    }
+                    float gpx = MathF.Max(2f, MathF.Round(iconW * (isSquare ? UiTextureLibrary.SquareGlowPadFrac : UiTextureLibrary.ShieldGlowPadFracX)));
+                    float gpy = MathF.Max(2f, MathF.Round(iconH * (isSquare ? UiTextureLibrary.SquareGlowPadFrac : UiTextureLibrary.ShieldGlowPadFracY)));
+                    slot.Glow.Position = new Vector2(sx + ib - gpx, sy + ib - gpy);
+                    slot.Glow.Size = new Vector2(iconW + gpx * 2f, iconH + gpy * 2f);
+                    slot.Glow.Color = new Vector4(0.32f, 0.86f, 1.00f, 0.95f);
+                    slot.Glow.IsVisible = true;
+                }
+                else
+                {
+                    slot.Glow.IsVisible = false;
+                }
+            }
+            else
+            {
+                slot.Glow.IsVisible = false;
             }
 
             slot.Icon.IsVisible = true;
@@ -698,7 +984,6 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
     private static string FormatRemaining(float sec)
     {
         if (sec >= 60f) return $"{(int)MathF.Floor(sec / 60f)}m";
-        if (sec < 10f) return sec.ToString("0.0", CultureInfo.InvariantCulture);
         return ((int)MathF.Ceiling(sec)).ToString(CultureInfo.InvariantCulture);
     }
 
@@ -722,6 +1007,12 @@ internal sealed unsafe class EnemyListRowNode : KtkResNode
             _castFill.WrapMode = WrapMode.Stretch;
             _boundCastTex = desired;
         }
+    }
+
+    private void AttachVisual(KamiToolKit.NodeBase node)
+    {
+        node.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        node.AttachNode(this, NodePosition.AsLastChild);
     }
 
     public void HideRow()

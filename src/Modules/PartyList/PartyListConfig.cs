@@ -90,9 +90,12 @@ public sealed class PartyListConfig
     // General & Placement
     public bool Enabled { get; set; } = true;
     public bool HideVanillaPartyList { get; set; } = true;
-    public bool AnchorToVanillaHud { get; set; } = true;
+    public bool AnchorToVanillaHud { get; set; } = false;
     public bool FollowVanillaHudScale { get; set; } = true;
     public bool PreviewInHudLayout { get; set; } = true;
+    public float NormX { get; set; } = 0.04f;
+    public float NormY { get; set; } = 0.22f;
+    public bool HasNormalizedPosition { get; set; } = false;
     public bool ShowSolo { get; set; } = false;
 
     public float OffsetX { get; set; } = 0f;
@@ -131,12 +134,13 @@ public sealed class PartyListConfig
 
     // Left Job Icon & Enmity Slot
     public bool ShowJobIcon { get; set; } = true;
-    public float JobIconCrop { get; set; } = 0.06f;
+    public JobIconStyle JobIconStyle { get; set; } = JobIconStyle.FramedSquare;
+    public float JobIconCrop { get; set; } = 0.11f;
     public bool ShowEnmityRank { get; set; } = true;
     public bool ShowEnmityBar { get; set; } = true;
     public Vector4 EnmityTopColor { get; set; } = new(0.898f, 0.224f, 0.208f, 1.0f);    // #E53935
     public Vector4 EnmitySecondColor { get; set; } = new(0.961f, 0.620f, 0.043f, 1.0f); // #F59E0B
-    public Vector4 EnmityOtherColor { get; set; } = new(0.580f, 0.639f, 0.722f, 1.0f);  // #94A3B8
+    public Vector4 EnmityOtherColor { get; set; } = new(0.945f, 0.961f, 0.980f, 1.0f);  // #F1F5F9
 
     // Overshield + EHP
     public bool ShowShieldBar { get; set; } = true;
@@ -222,7 +226,7 @@ public sealed class PartyListConfig
     public Vector4 HpColor { get; set; } = Vector4.One;
     public Vector4 TextOutlineColor { get; set; } = new(0f, 0f, 0f, 0.95f);
     public PartyHpTextMode HpTextMode { get; set; } = PartyHpTextMode.AbbreviatedAndShield;
-    public int MaxNameChars { get; set; } = 12;
+    public int MaxNameChars { get; set; } = 0;
 
     // Interaction
     public bool EnableInteraction { get; set; } = true;

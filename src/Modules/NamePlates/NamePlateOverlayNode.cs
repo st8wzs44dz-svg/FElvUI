@@ -26,7 +26,7 @@ internal sealed unsafe class NamePlateOverlayNode : OverlayNode
         _cfg = cfg;
         Position = Vector2.Zero;
         Size = Vector2.Zero;
-        IsVisible = false;
+        VanillaHudAnchor.SetOverlayVisible(this, false);
         EnableMoving = false;
         RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
 
@@ -49,11 +49,11 @@ internal sealed unsafe class NamePlateOverlayNode : OverlayNode
         {
             for (int i = 0; i < NamePlateFrameSnapshot.MaxPlates; i++)
                 _cards[i].HideCard();
-            IsVisible = false;
+            VanillaHudAnchor.SetOverlayVisible(this, false);
             return;
         }
 
-        IsVisible = true;
+        VanillaHudAnchor.SetOverlayVisible(this, true);
         float parentScale = GetParentScreenScale();
         float invScale = parentScale > 0.01f ? (1f / parentScale) : 1f;
         float offsetY = _cfg.OffsetY;
@@ -75,7 +75,7 @@ internal sealed unsafe class NamePlateOverlayNode : OverlayNode
     {
         for (int i = 0; i < NamePlateFrameSnapshot.MaxPlates; i++)
             _cards[i].HideCard();
-        IsVisible = false;
+        VanillaHudAnchor.SetOverlayVisible(this, false);
     }
 
     private float GetParentScreenScale()

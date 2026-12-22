@@ -30,11 +30,13 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 {
     private sealed class StatusSlot
     {
+        public required TextureImageNode Glow;
         public required BackgroundImageNode Border;
         public required SimpleImageNode Icon;
         public required TextNode TimerText;
         public required TextNode StackText;
 
+        public Texture* BoundGlowTex;
         public uint LoadedIconId;
         public uint CroppedIconId;
         public PartyStatusIconStyle LastStyle;
@@ -59,6 +61,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
     private readonly BackgroundImageNode _selectedStrip;
     private readonly BackgroundImageNode _leftSlotBg;
     private readonly SimpleImageNode     _jobIcon;
+    private readonly BackgroundImageNode _enmityRankBg;
     private readonly TextNode            _enmityRankText;
     private readonly BackgroundImageNode _enmityBarBg;
     private readonly BackgroundImageNode _enmityBarFill;
@@ -101,6 +104,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
     private uint _loadedJobIconId;
     private uint _croppedJobIconId;
     private float _lastJobCrop = -1f;
+    private float _lastJobAspect = -1f;
 
     private uint _lastNameFs;
     private FontType _lastNameFt;
@@ -138,7 +142,11 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
         _jobIcon = new SimpleImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
         _jobIcon.AttachNode(this, NodePosition.AsLastChild);
 
-        _lastEnmFs = 10;
+        _enmityRankBg = new BackgroundImageNode { Color = new Vector4(0.04f, 0.05f, 0.08f, 0.88f), IsVisible = false };
+        _enmityRankBg.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+        _enmityRankBg.AttachNode(this, NodePosition.AsLastChild);
+
+        _lastEnmFs = 11;
         _enmityRankText = new TextNode
         {
             FontType = FontType.MiedingerMed,
@@ -146,7 +154,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             AlignmentType = AlignmentType.Center,
             TextFlags = TextFlags.Edge,
             TextColor = Vector4.One,
-            TextOutlineColor = new Vector4(0f, 0f, 0f, 0.95f),
+            TextOutlineColor = new Vector4(0f, 0f, 0f, 1.0f),
             IsVisible = false,
         };
         _enmityRankText.AttachNode(this, NodePosition.AsLastChild);
@@ -265,6 +273,10 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
         for (int i = 0; i < PartyMemberSnapshot.MaxStatuses; i++)
         {
+            var glowNode = new TextureImageNode { FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false };
+            glowNode.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
+            glowNode.AttachNode(this, NodePosition.AsLastChild);
+
             var borderNode = new BackgroundImageNode { Color = cfg.BorderColor, IsVisible = false };
             borderNode.AttachNode(this, NodePosition.AsLastChild);
 
@@ -303,6 +315,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
             _statusSlots[i] = new StatusSlot
             {
+                Glow = glowNode,
                 Border = borderNode,
                 Icon = iconNode,
                 TimerText = timerNode,
@@ -385,13 +398,20 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
             if (_cfg.ShowJobIcon && m.JobId > 0)
             {
-                uint iconId = 62100u + m.JobId;
-                float iconSz = MathF.Max(8f, MathF.Min(slotW - 2f, iconAreaH - 1f));
+                bool isGlowing = _cfg.JobIconStyle == JobIconStyle.GlowingTransparent;
+                uint iconId = JobPalette.GetJobIconId(m.JobId, _cfg.JobIconStyle);
                 _jobIcon.IsVisible = true;
-                _jobIcon.Position = new Vector2(
-                    MathF.Round(border + (slotW - iconSz) * 0.5f),
-                    MathF.Round(border + (iconAreaH - iconSz) * 0.5f));
-                _jobIcon.Size = new Vector2(iconSz, iconSz);
+                if (isGlowing)
+                {
+                    float side = MathF.Min(slotW, iconAreaH);
+                    _jobIcon.Position = new Vector2(MathF.Round(border + (slotW - side) * 0.5f), MathF.Round(border + (iconAreaH - side) * 0.5f));
+                    _jobIcon.Size = new Vector2(side, side);
+                }
+                else
+                {
+                    _jobIcon.Position = new Vector2(border, border);
+                    _jobIcon.Size = new Vector2(slotW, iconAreaH);
+                }
                 _jobIcon.Color = m.IsDead ? new Vector4(0.55f, 0.55f, 0.58f, 0.85f) : Vector4.One;
 
                 if (_loadedJobIconId != iconId)
@@ -401,20 +421,48 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                     _jobIcon.LoadIcon(iconId);
                 }
 
-                float crop = Math.Clamp(_cfg.JobIconCrop, 0f, 0.16f);
-                if (_croppedJobIconId != iconId || MathF.Abs(crop - _lastJobCrop) > 0.001f)
+                if (isGlowing)
                 {
-                    var actual = _jobIcon.ActualTextureSize;
-                    if (actual.X >= 8f && actual.Y >= 8f)
+                    if (_croppedJobIconId != iconId || _lastJobCrop != 0f)
                     {
-                        float u = MathF.Round(actual.X * crop);
-                        float v = MathF.Round(actual.Y * crop);
-                        float w = MathF.Max(1f, MathF.Round(actual.X * (1f - crop * 2f)));
-                        float h = MathF.Max(1f, MathF.Round(actual.Y * (1f - crop * 2f)));
-                        _jobIcon.TextureCoordinates = new Vector2(u, v);
-                        _jobIcon.TextureSize = new Vector2(w, h);
-                        _croppedJobIconId = iconId;
-                        _lastJobCrop = crop;
+                        var actual = _jobIcon.ActualTextureSize;
+                        if (actual.X >= 8f && actual.Y >= 8f)
+                        {
+                            _jobIcon.TextureCoordinates = Vector2.Zero;
+                            _jobIcon.TextureSize = actual;
+                            _croppedJobIconId = iconId;
+                            _lastJobCrop = 0f;
+                            _lastJobAspect = 1f;
+                        }
+                    }
+                }
+                else
+                {
+                    float crop = Math.Clamp(_cfg.JobIconCrop, 0f, 0.18f);
+                    float boxAspect = slotW / MathF.Max(1f, iconAreaH);
+                    if (_croppedJobIconId != iconId || MathF.Abs(crop - _lastJobCrop) > 0.001f || MathF.Abs(boxAspect - _lastJobAspect) > 0.005f)
+                    {
+                        var actual = _jobIcon.ActualTextureSize;
+                        if (actual.X >= 8f && actual.Y >= 8f)
+                        {
+                            float baseW = actual.X * (1f - crop * 2f);
+                            float baseH = actual.Y * (1f - crop * 2f);
+                            float visW = baseW;
+                            float visH = baseH;
+                            float texAspect = baseW / MathF.Max(1f, baseH);
+                            if (boxAspect > texAspect)
+                                visH = baseW / boxAspect;
+                            else if (boxAspect < texAspect)
+                                visW = baseH * boxAspect;
+
+                            float u = MathF.Round((actual.X - visW) * 0.5f);
+                            float v = MathF.Round((actual.Y - visH) * 0.5f);
+                            _jobIcon.TextureCoordinates = new Vector2(u, v);
+                            _jobIcon.TextureSize = new Vector2(MathF.Max(1f, MathF.Round(visW)), MathF.Max(1f, MathF.Round(visH)));
+                            _croppedJobIconId = iconId;
+                            _lastJobCrop = crop;
+                            _lastJobAspect = boxAspect;
+                        }
                     }
                 }
             }
@@ -425,15 +473,23 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
             if (_cfg.ShowEnmityRank && m.EnmityRank > 0)
             {
-                uint eFs = (uint)Math.Clamp(MathF.Round(9f * scale), 7f, 16f);
+                uint eFs = (uint)Math.Clamp(MathF.Round(11f * scale), 9f, 18f);
                 if (eFs != _lastEnmFs) { _lastEnmFs = eFs; _enmityRankText.FontSize = eFs; }
                 string rankStr = m.EnmityRank == 1 ? "A" : m.EnmityRank.ToString(CultureInfo.InvariantCulture);
+
+                float badgeW = MathF.Max(MathF.Round(eFs * 1.05f), MathF.Round(11f * scale));
+                float badgeH = MathF.Max(MathF.Round(eFs * 1.05f), MathF.Round(11f * scale));
+                _enmityRankBg.IsVisible = true;
+                _enmityRankBg.Position = new Vector2(border, border);
+                _enmityRankBg.Size = new Vector2(badgeW, badgeH);
+                _enmityRankBg.Color = new Vector4(0.04f, 0.05f, 0.08f, 0.88f);
+
                 _enmityRankText.IsVisible = true;
                 _enmityRankText.TextColor = m.EnmityRank == 1
                     ? _cfg.EnmityTopColor
                     : (m.EnmityRank == 2 ? _cfg.EnmitySecondColor : _cfg.EnmityOtherColor);
-                _enmityRankText.Position = new Vector2(border, border - 1f);
-                _enmityRankText.Size = new Vector2(slotW, eFs + 2f);
+                _enmityRankText.Position = new Vector2(border, border - MathF.Round(1f * scale));
+                _enmityRankText.Size = new Vector2(badgeW, badgeH + MathF.Round(2f * scale));
                 if (!string.Equals(_lastEnmStr, rankStr, StringComparison.Ordinal))
                 {
                     _lastEnmStr = rankStr;
@@ -442,6 +498,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             }
             else
             {
+                _enmityRankBg.IsVisible = false;
                 _enmityRankText.IsVisible = false;
             }
 
@@ -474,6 +531,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             _leftSlotBg.IsVisible = false;
             _leftDivider.IsVisible = false;
             _jobIcon.IsVisible = false;
+            _enmityRankBg.IsVisible = false;
             _enmityRankText.IsVisible = false;
             _enmityBarBg.IsVisible = false;
             _enmityBarFill.IsVisible = false;
@@ -610,7 +668,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
             if (replaceMpSlot)
             {
-                uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastBarFontSize * scale), 7f, 16f);
+                uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastBarFontSize * scale), 6f, 44f);
                 if (cFs != _lastCastFs)
                 {
                     _lastCastFs = cFs;
@@ -619,7 +677,8 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                 }
                 float cTextH = MathF.Max(bottomH, cFs + 2f);
                 float cTextY = MathF.Round(cY + (bottomH - cTextH) * 0.5f);
-                float cTimeW = _cfg.CastBarShowTime ? MathF.Round(24f * scale) : 0f;
+                string tStr = _cfg.CastBarShowTime ? m.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture) : string.Empty;
+                float cTimeW = _cfg.CastBarShowTime ? UiTextLayoutHelper.EstimateTextWidth(tStr, cFs, 4f * scale, 18f * scale, cFillMaxW * 0.36f) : 0f;
                 float cNameW = MathF.Max(16f, cFillMaxW - cTimeW - MathF.Round(6f * scale));
 
                 _castNameText.IsVisible = true;
@@ -633,7 +692,6 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
                 if (_cfg.CastBarShowTime)
                 {
-                    string tStr = m.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture);
                     _castTimeText.IsVisible = true;
                     _castTimeText.Position = new Vector2(cFillX + cFillMaxW - cTimeW - MathF.Round(2f * scale), cTextY);
                     _castTimeText.Size = new Vector2(cTimeW, cTextH);
@@ -736,7 +794,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                 _castFill.Size = new Vector2(fillW, inH);
                 _castFill.Color = castColor;
 
-                uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastBarFontSize * scale), 7f, 16f);
+                uint cFs = (uint)Math.Clamp(MathF.Round(_cfg.CastBarFontSize * scale), 6f, 44f);
                 if (cFs != _lastCastFs)
                 {
                     _lastCastFs = cFs;
@@ -745,7 +803,8 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                 }
                 float cTextH = MathF.Max(inH, cFs + 2f);
                 float cTextY = MathF.Round(inY + (inH - cTextH) * 0.5f);
-                float cTimeW = _cfg.CastBarShowTime ? MathF.Round(24f * scale) : 0f;
+                string tStr = _cfg.CastBarShowTime ? m.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture) : string.Empty;
+                float cTimeW = _cfg.CastBarShowTime ? UiTextLayoutHelper.EstimateTextWidth(tStr, cFs, 4f * scale, 18f * scale, fillMaxW * 0.36f) : 0f;
                 float cNameW = MathF.Max(16f, fillMaxW - cTimeW - MathF.Round(6f * scale));
 
                 _castNameText.IsVisible = true;
@@ -759,7 +818,6 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
                 if (_cfg.CastBarShowTime)
                 {
-                    string tStr = m.CastRemaining.ToString("0.0", CultureInfo.InvariantCulture);
                     _castTimeText.IsVisible = true;
                     _castTimeText.Position = new Vector2(fillX + fillMaxW - cTimeW - MathF.Round(2f * scale), cTextY);
                     _castTimeText.Size = new Vector2(cTimeW, cTextH);
@@ -802,8 +860,8 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
         // Name & HP Text
         float padX = MathF.Round(5f * scale);
-        uint nFs = (uint)Math.Clamp(MathF.Round(_cfg.NameFontSize * scale), 8f, 28f);
-        uint hFs = (uint)Math.Clamp(MathF.Round(_cfg.HpFontSize * scale), 8f, 28f);
+        uint nFs = (uint)Math.Clamp(MathF.Round(_cfg.NameFontSize * scale), 6f, 56f);
+        uint hFs = (uint)Math.Clamp(MathF.Round(_cfg.HpFontSize * scale), 6f, 56f);
         FontType nFt = PartyListConfig.ToFontType(_cfg.NameFont);
         FontType hFt = PartyListConfig.ToFontType(_cfg.HpFont);
 
@@ -819,7 +877,9 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
 
         string hpStr = FormatHpText(m);
         bool showHp = !string.IsNullOrEmpty(hpStr);
-        float hpBoxW = showHp ? MathF.Min(barW * 0.56f, MathF.Round(86f * scale)) : 0f;
+        float hpBoxW = showHp
+            ? UiTextLayoutHelper.EstimateTextWidth(hpStr, hFs, 8f * scale, 30f * scale, barW * 0.58f)
+            : 0f;
         float nameBoxW = MathF.Max(24f, barW - padX * 2f - (showHp ? hpBoxW + 2f : 0f));
         float textBoxH = MathF.Max(hpH, MathF.Max(nFs, hFs) + 4f);
         float textY = MathF.Round(border + (hpH - textBoxH) * 0.5f);
@@ -912,6 +972,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
             {
                 if (_hoveredStatusIndex == i)
                     HideStatusTooltip();
+                slot.Glow.IsVisible = false;
                 slot.Border.IsVisible = false;
                 slot.Icon.IsVisible = false;
                 slot.TimerText.IsVisible = false;
@@ -981,18 +1042,49 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                     break;
             }
 
-            bool showBorder = isSquare || st.CanDispel || st.IsInvulnOrRaise || st.Category == 2;
-            slot.Border.IsVisible = showBorder;
-            if (showBorder)
+            // Never show a solid rectangular backing behind 3:4 shield icons.
+            // Render exact shield-contour (or rounded-square) glowing outlines for special statuses instead.
+            slot.Border.IsVisible = isSquare;
+            if (isSquare)
             {
-                Vector4 stBorderCol = st.CanDispel
-                    ? _cfg.DispellableHighlightColor
-                    : (st.IsInvulnOrRaise
-                        ? _cfg.InvulnBorderColor
-                        : (st.Category == 2 ? new Vector4(0.86f, 0.22f, 0.22f, 1f) : _cfg.BorderColor));
                 slot.Border.Position = new Vector2(sx, sy);
                 slot.Border.Size = new Vector2(boxW, boxH);
-                slot.Border.Color = stBorderCol;
+                slot.Border.Color = _cfg.BorderColor;
+            }
+
+            bool isSpecial = st.CanDispel || st.IsInvulnOrRaise || st.Category == 2;
+            if (isSpecial)
+            {
+                Texture* targetGlow = isSquare
+                    ? _textures.SquareGlowTexture
+                    : (st.Category == 2 ? _textures.ShieldGlowDownTexture : _textures.ShieldGlowUpTexture);
+                if (targetGlow != null)
+                {
+                    if (slot.BoundGlowTex != targetGlow)
+                    {
+                        slot.Glow.SetTexture(targetGlow);
+                        slot.BoundGlowTex = targetGlow;
+                    }
+                    Vector4 glowCol = st.CanDispel
+                        ? _cfg.DispellableHighlightColor
+                        : (st.IsInvulnOrRaise
+                            ? _cfg.InvulnBorderColor
+                            : new Vector4(1.00f, 0.24f, 0.24f, 0.96f));
+                    float gpx = MathF.Max(2f, MathF.Round(iconW * (isSquare ? UiTextureLibrary.SquareGlowPadFrac : UiTextureLibrary.ShieldGlowPadFracX)));
+                    float gpy = MathF.Max(2f, MathF.Round(iconH * (isSquare ? UiTextureLibrary.SquareGlowPadFrac : UiTextureLibrary.ShieldGlowPadFracY)));
+                    slot.Glow.Position = new Vector2(sx + ib - gpx, sy + ib - gpy);
+                    slot.Glow.Size = new Vector2(iconW + gpx * 2f, iconH + gpy * 2f);
+                    slot.Glow.Color = glowCol;
+                    slot.Glow.IsVisible = true;
+                }
+                else
+                {
+                    slot.Glow.IsVisible = false;
+                }
+            }
+            else
+            {
+                slot.Glow.IsVisible = false;
             }
 
             slot.Icon.IsVisible = true;
@@ -1016,7 +1108,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                 if (tFt != slot.LastTimerFont) { slot.LastTimerFont = tFt; slot.TimerText.FontType = tFt; }
 
                 int baseTimerSize = _cfg.StatusTimerFontSize > 0 ? _cfg.StatusTimerFontSize : 9;
-                uint tFs = (uint)Math.Clamp(MathF.Round(baseTimerSize * scale), 6f, 28f);
+                uint tFs = (uint)Math.Clamp(MathF.Round(baseTimerSize * scale), 6f, 48f);
                 if (tFs != slot.LastFs) { slot.LastFs = tFs; slot.TimerText.FontSize = tFs; }
 
                 slot.TimerText.TextColor = (_cfg.StatusTimerUseLowWarningColor && st.RemainingTime <= _cfg.StatusTimerLowWarningThreshold)
@@ -1057,7 +1149,7 @@ internal sealed unsafe class PartyListRowNode : KtkResNode
                 if (sFt != slot.LastStackFont) { slot.LastStackFont = sFt; slot.StackText.FontType = sFt; }
 
                 int baseStackSize = _cfg.StatusStackFontSize > 0 ? _cfg.StatusStackFontSize : 8;
-                uint sFs = (uint)Math.Clamp(MathF.Round(baseStackSize * scale), 6f, 24f);
+                uint sFs = (uint)Math.Clamp(MathF.Round(baseStackSize * scale), 6f, 40f);
                 if (sFs != slot.LastStackFs) { slot.LastStackFs = sFs; slot.StackText.FontSize = sFs; }
 
                 AlignmentType sAlign = (_cfg.StatusStackPosition is PartyStatusStackPosition.TopLeft or PartyStatusStackPosition.BottomLeft)

@@ -66,6 +66,7 @@ internal sealed unsafe class PlayerCastBarState
     private const float InterruptRemainingMargin = 0.15f;
     private const float HardSyncThresholdSec     = 0.06f;
 
+    private readonly CastStaleGuard _castGuard = new();
     private CastVisualState _state = CastVisualState.Idle;
     private bool _wasCasting;
     private uint _lastActionKey;
@@ -101,9 +102,11 @@ internal sealed unsafe class PlayerCastBarState
 
         if (ctx.LocalPlayer != null)
         {
-            bool inReplay = GetReplayState(out float playbackSpeed);
+            var replay = NativeCastInfoHelper.GetReplayState();
+            _castGuard.BeginFrame(in replay, dt);
+            bool inReplay = replay.InReplay;
             var castInfo = ctx.LocalPlayer->GetCastInfo();
-            bool isCastingNow = castInfo != null && castInfo->IsCasting && castInfo->TotalCastTime > 0.01f;
+            bool isCastingNow = _castGuard.IsCastActive(ctx.LocalPlayer->EntityId, ctx.LocalPlayer, castInfo, in replay, dt, Plugin.Log);
 
             if (isCastingNow && castInfo != null)
             {
@@ -133,9 +136,9 @@ internal sealed unsafe class PlayerCastBarState
                 else
                 {
                     // In Duty Recorder replay, scale advance by playbackSpeed and don't drift when paused.
-                    bool replayPaused = inReplay && MathF.Abs(rawElapsed - _lastRawElapsed) < 0.0001f;
+                    bool replayPaused = _castGuard.IsReplayEffectivelyPaused(in replay);
                     _lastRawElapsed = rawElapsed;
-                    float advDt = replayPaused ? 0f : (inReplay ? dt * playbackSpeed : dt);
+                    float advDt = replayPaused ? 0f : (inReplay ? dt * replay.PlaybackSpeed : dt);
 
                     // Smooth high-refresh advance with soft correction toward game memory
                     _displayElapsed += advDt;
@@ -188,8 +191,9 @@ internal sealed unsafe class PlayerCastBarState
                     castInfo->ResponseTargetCount > 0 ||
                     (castInfo->SourceSequence != 0 && castInfo->ResponseSourceSequence == castInfo->SourceSequence));
 
+                bool staleSuppressed = castInfo != null && castInfo->IsCasting;
                 bool isInterrupted;
-                if (!cfg.ShowInterruptedState || _lastTotal <= InterruptMinTotalSec)
+                if (staleSuppressed || !cfg.ShowInterruptedState || _lastTotal <= InterruptMinTotalSec)
                 {
                     isInterrupted = false;
                 }
@@ -221,7 +225,11 @@ internal sealed unsafe class PlayerCastBarState
                         $"{(isInterrupted ? "Interrupted" : "Completed")}");
                 }
 
-                if (isInterrupted)
+                if (staleSuppressed)
+                {
+                    _state = CastVisualState.Idle;
+                }
+                else if (isInterrupted)
                 {
                     _state = CastVisualState.Interrupted;
                     _fadeTimer = 0f;
@@ -336,19 +344,6 @@ internal sealed unsafe class PlayerCastBarState
         }
 
         return CastRenderSnapshot.Hidden;
-    }
-
-    private static bool GetReplayState(out float playbackSpeed)
-    {
-        playbackSpeed = 1f;
-        var ui = UIModule.Instance();
-        if (ui == null || !ui->InContentsReplay())
-            return false;
-
-        var crm = ContentsReplayManager.Instance();
-        if (crm != null)
-            playbackSpeed = Math.Clamp(crm->PlaybackSpeed, 0f, 4f);
-        return true;
     }
 
     private CastRenderSnapshot TryUpdateChanneling(
@@ -538,6 +533,7 @@ internal sealed unsafe class PlayerCastBarState
 
     public void Reset()
     {
+        _castGuard.Reset();
         _state = CastVisualState.Idle;
         _wasCasting = false;
         _lastActionKey = 0;

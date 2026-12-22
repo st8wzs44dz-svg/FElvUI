@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Dalamud.Plugin.Services;
 using FElvUI.Core;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Arrays;
 
 namespace FElvUI.Modules.EnemyList;
 
@@ -28,6 +30,7 @@ internal sealed unsafe class EnemyEntrySnapshot
     public GameObject* ObjectPtr;
     public uint EntityId;
     public string Name = string.Empty;
+    public string TargetLetter = string.Empty;
     public uint Hp;
     public uint MaxHp;
     public float HpPct;
@@ -43,6 +46,7 @@ internal sealed unsafe class EnemyEntrySnapshot
     public float CastProgress;
     public float CastRemaining;
     public string CastName = string.Empty;
+    public uint CastIconId;
 
     public readonly EnemyStatusEntry[] Statuses = new EnemyStatusEntry[MaxStatuses];
     public int StatusCount;
@@ -52,6 +56,7 @@ internal sealed unsafe class EnemyEntrySnapshot
         ObjectPtr = null;
         EntityId = 0;
         Name = string.Empty;
+        TargetLetter = string.Empty;
         Hp = 0;
         MaxHp = 1;
         HpPct = 0f;
@@ -66,6 +71,7 @@ internal sealed unsafe class EnemyEntrySnapshot
         CastProgress = 0f;
         CastRemaining = 0f;
         CastName = string.Empty;
+        CastIconId = 0;
         StatusCount = 0;
     }
 }
@@ -106,8 +112,16 @@ internal sealed unsafe class EnemyListState
 
     private static readonly byte[][] PreviewTooltips = new byte[2][];
 
+    private readonly CastStaleGuard _castGuard = new();
     private readonly EnemyListSnapshot _snapshot = new();
     private readonly Dictionary<uint, float> _trailPcts = new();
+    private readonly Dictionary<uint, int> _haterEnmityMap = new();
+    private readonly Dictionary<uint, string> _haterNameMap = new();
+    private readonly Dictionary<uint, string> _npLetterMap = new();
+    private readonly Dictionary<uint, string> _stickyLetterCache = new();
+    private readonly List<byte> _cleanBuf = new(64);
+    private ushort _lastTerritoryId;
+    private bool _loggedLetterDiag;
     private float _clock;
 
     public EnemyListSnapshot Update(
@@ -115,19 +129,47 @@ internal sealed unsafe class EnemyListState
         in UiFrameContext ctx,
         IObjectTable objectTable,
         ActionMetadataResolver resolver,
-        EnemyPreviewMode previewMode)
+        EnemyPreviewMode previewMode,
+        IPluginLog log)
     {
         float dt = ctx.DeltaTime;
         _clock += dt;
         _snapshot.PulsePhase = 0.5f + 0.5f * MathF.Sin(_clock * 8.0f);
+
+        var replay = NativeCastInfoHelper.GetReplayState();
+        _castGuard.BeginFrame(in replay, dt);
 
         bool isTank = ctx.JobId is 1 or 3 or 19 or 21 or 32 or 37;
 
         if (previewMode != EnemyPreviewMode.Off)
             return BuildPreview(cfg, previewMode == EnemyPreviewMode.Raid8 ? 8 : 4, isTank);
 
+        // Build enmity lookup from UIState.Hater
+        _haterEnmityMap.Clear();
+        _haterNameMap.Clear();
         var uiState = UIState.Instance();
-        int rawCount = uiState != null ? Math.Clamp(uiState->Hater.HaterCount, 0, EnemyListSnapshot.MaxEnemies) : 0;
+        int haterCount = uiState != null ? Math.Clamp(uiState->Hater.HaterCount, 0, EnemyListSnapshot.MaxEnemies) : 0;
+        if (uiState != null)
+        {
+            var haters = uiState->Hater.Haters;
+            for (int i = 0; i < haterCount; i++)
+            {
+                uint eid = haters[i].EntityId;
+                if (eid == 0) continue;
+                _haterEnmityMap[eid] = Math.Clamp(haters[i].Enmity, 0, 100);
+                _haterNameMap[eid] = haters[i].NameString;
+            }
+        }
+
+        // Cross-reference NamePlate TargetSuffix (real A..Z boxed letters, misnamed Target in ClientStructs)
+        NativeTargetLetterHelper.PopulateNamePlateLetterMap(_npLetterMap, _stickyLetterCache, ctx.TerritoryType, ref _lastTerritoryId);
+
+        // Prefer native EnemyListNumberArray order when populated so rows & A~G match FFXIV _EnemyList 1:1
+        var elNum = EnemyListNumberArray.Instance();
+        var elStr = EnemyListStringArray.Instance();
+        int nativeCount = elNum != null ? Math.Clamp(elNum->EnemyCount, 0, EnemyListSnapshot.MaxEnemies) : 0;
+        bool useNativeList = nativeCount > 0 && elNum != null;
+        int rawCount = useNativeList ? nativeCount : haterCount;
         int maxAllowed = Math.Clamp(cfg.MaxEnemies, 1, EnemyListSnapshot.MaxEnemies);
         bool hudPreview = ctx.IsHudLayoutOpen && cfg.AnchorToVanillaHud && cfg.PreviewInHudLayout;
 
@@ -148,25 +190,71 @@ internal sealed unsafe class EnemyListState
         uint targetEntityId = ctx.Target != null ? ctx.Target->EntityId : 0;
         uint focusEntityId = ctx.FocusTarget != null ? ctx.FocusTarget->EntityId : 0;
 
-        var haters = uiState->Hater.Haters;
         int outCount = 0;
         int limit = Math.Min(rawCount, maxAllowed);
 
         for (int i = 0; i < limit; i++)
         {
-            ref var h = ref haters[i];
-            uint entityId = h.EntityId;
-            if (entityId == 0) continue;
+            uint entityId = 0;
+            int enmityPct = 0;
+            string letter = string.Empty;
+            string parsedEnemyName = string.Empty;
+            string nativeCastName = string.Empty;
+
+            if (useNativeList && elNum != null)
+            {
+                var enemies = elNum->Enemies;
+                if ((uint)i >= (uint)enemies.Length) break;
+                ref readonly var ne = ref enemies[i];
+                if (!ne.ActiveInList) continue;
+                entityId = unchecked((uint)ne.EntityId);
+                if (entityId == 0) continue;
+
+                _haterEnmityMap.TryGetValue(entityId, out enmityPct);
+                _haterNameMap.TryGetValue(entityId, out parsedEnemyName!);
+                parsedEnemyName ??= string.Empty;
+
+                if (elStr != null && (uint)i < (uint)elStr->Members.Length)
+                {
+                    ref readonly var ms = ref elStr->Members[i];
+                    if (ms.EnemyName.HasValue)
+                    {
+                        NativeTargetLetterHelper.ExtractLetterAndCleanName(ms.EnemyName.Value, _cleanBuf, acceptPlainAsciiSingleLetter: false, out string l, out string cn);
+                        if (!string.IsNullOrEmpty(l)) letter = l;
+                        if (!string.IsNullOrEmpty(cn)) parsedEnemyName = cn;
+                    }
+                    if (ms.Castname.HasValue)
+                        NativeTargetLetterHelper.ExtractLetterAndCleanName(ms.Castname.Value, _cleanBuf, acceptPlainAsciiSingleLetter: false, out _, out nativeCastName);
+                }
+            }
+            else if (uiState != null)
+            {
+                ref var h = ref uiState->Hater.Haters[i];
+                entityId = h.EntityId;
+                if (entityId == 0) continue;
+                enmityPct = Math.Clamp(h.Enmity, 0, 100);
+                parsedEnemyName = h.NameString;
+            }
+
+            if (string.IsNullOrEmpty(letter) && _npLetterMap.TryGetValue(entityId, out string? npL))
+                letter = npL;
+            if (string.IsNullOrEmpty(letter) && useNativeList)
+                letter = NativeTargetLetterHelper.TryReadAddonEnemyListButtonLetter(i);
+            if (!string.IsNullOrEmpty(letter))
+                _stickyLetterCache[entityId] = letter;
+            else if (_stickyLetterCache.TryGetValue(entityId, out string? cachedL))
+                letter = cachedL;
 
             var slot = _snapshot.Enemies[outCount];
             slot.Clear();
             slot.EntityId = entityId;
-            slot.EnmityPct = Math.Clamp(h.Enmity, 0, 100);
+            slot.TargetLetter = letter;
+            slot.EnmityPct = enmityPct;
             slot.IsTankRole = isTank;
             slot.IsTankLostAggro = isTank && cfg.InvertEnmityForTank && slot.EnmityPct < 100;
             slot.IsSelectedTarget = targetEntityId != 0 && entityId == targetEntityId;
             slot.IsFocusTarget = focusEntityId != 0 && entityId == focusEntityId;
-            slot.Name = h.NameString;
+            slot.Name = parsedEnemyName;
 
             var gameObj = objectTable.SearchByEntityId(entityId);
             if (gameObj != null && gameObj.Address != 0)
@@ -183,18 +271,21 @@ internal sealed unsafe class EnemyListState
                 slot.MaxHp = Math.Max(1u, ch->CharacterData.MaxHealth);
                 slot.HpPct = Math.Clamp((float)slot.Hp / slot.MaxHp, 0f, 1f);
 
-                // Embedded castbar extraction (per enemy, no target switching needed)
+                // Clear per-enemy castbar extraction (no target switching needed)
                 if (cfg.ShowCastBar)
                 {
                     CastInfo* ci = bc->GetCastInfo();
-                    if (ci != null && ci->IsCasting && ci->TotalCastTime > 0.01f)
+                    if (_castGuard.IsCastActive(entityId, ch, ci, in replay, dt, log))
                     {
                         slot.IsCasting = true;
                         slot.CastInterruptible = ci->Interruptible;
                         slot.CastProgress = Math.Clamp(ci->CurrentCastTime / ci->TotalCastTime, 0f, 1f);
                         slot.CastRemaining = MathF.Max(0f, ci->TotalCastTime - ci->CurrentCastTime);
                         var actMeta = resolver.ResolveAction((ActionType)ci->ActionType, ci->ActionId);
-                        slot.CastName = string.IsNullOrEmpty(actMeta.Name) ? "咏唱中" : actMeta.Name;
+                        slot.CastName = !string.IsNullOrEmpty(actMeta.Name)
+                            ? actMeta.Name
+                            : (!string.IsNullOrEmpty(nativeCastName) ? nativeCastName : "咏唱中");
+                        slot.CastIconId = actMeta.IconId;
                     }
                 }
 
@@ -226,6 +317,42 @@ internal sealed unsafe class EnemyListState
             slot.TrailPct = prevTrail;
 
             outCount++;
+        }
+
+        if (!_loggedLetterDiag && outCount > 0)
+        {
+            _loggedLetterDiag = true;
+            uint firstEid = _snapshot.Enemies[0].EntityId;
+            string firstLetter = _snapshot.Enemies[0].TargetLetter;
+            string elHex = "<none>";
+            if (elStr != null && elStr->Members.Length > 0 && elStr->Members[0].EnemyName.HasValue)
+                elHex = NativeTargetLetterHelper.FormatHexPreview(elStr->Members[0].EnemyName.Value);
+
+            string npTargetHex = "<not-found>";
+            string npLetterHex = "<not-found>";
+            int npActive = 0;
+            var npNumDiag = NamePlateNumberArray.Instance();
+            var npStrDiag = NamePlateStringArray.Instance();
+            if (npNumDiag != null && npStrDiag != null)
+            {
+                var objData = npNumDiag->ObjectData;
+                npActive = Math.Clamp(npNumDiag->ActiveNamePlateCount, 0, Math.Min(objData.Length, npStrDiag->Target.Length));
+                for (int k = 0; k < npActive; k++)
+                {
+                    if (objData[k].EntityId != firstEid) continue;
+                    npTargetHex = npStrDiag->Target[k].HasValue
+                        ? NativeTargetLetterHelper.FormatHexPreview(npStrDiag->Target[k].Value)
+                        : "<null>";
+                    npLetterHex = ((uint)k < (uint)npStrDiag->Letter.Length && npStrDiag->Letter[k].HasValue)
+                        ? NativeTargetLetterHelper.FormatHexPreview(npStrDiag->Letter[k].Value)
+                        : "<null>";
+                    break;
+                }
+            }
+
+            log.Information(
+                $"[FElvUI] EnemyList letter diag: elCount={nativeCount} haterCount={haterCount} npActive={npActive} " +
+                $"firstEid={firstEid:X} resolved='{firstLetter}' elNameHex=[{elHex}] npTargetHex=[{npTargetHex}] npLetterHex=[{npLetterHex}]");
         }
 
         _snapshot.Visible = outCount > 0;
@@ -331,6 +458,7 @@ internal sealed unsafe class EnemyListState
 
             slot.ObjectPtr = null;
             slot.EntityId = (uint)(0xE000 + i);
+            slot.TargetLetter = ((char)('A' + i)).ToString();
             slot.Name = d.Name;
             slot.MaxHp = 1850000u;
             slot.Hp = (uint)MathF.Round(slot.MaxHp * hpPct);
@@ -350,6 +478,7 @@ internal sealed unsafe class EnemyListState
                 slot.CastProgress = Math.Clamp(progress, 0f, 1f);
                 slot.CastRemaining = MathF.Max(0f, d.Dur * (1f - progress));
                 slot.CastName = d.Spell;
+                slot.CastIconId = 212103;
             }
 
             if (cfg.ShowStatusIcons && cfg.MaxStatusIcons > 0)
@@ -400,5 +529,8 @@ internal sealed unsafe class EnemyListState
     public void Reset()
     {
         _trailPcts.Clear();
+        _stickyLetterCache.Clear();
+        _castGuard.Reset();
+        _loggedLetterDiag = false;
     }
 }

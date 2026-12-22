@@ -46,13 +46,62 @@ internal sealed class EnemyListModule : IUiRedrawModule
 
     public EnemyPreviewMode PreviewMode { get; set; } = EnemyPreviewMode.Off;
 
-    private static readonly string[] DirectionLabels = ["纵向向下 (贴合原版)", "纵向向上"];
-    private static readonly string[] LayerLabels = ["游戏界面后方 (BehindUI - 推荐)", "游戏界面上方 (AboveUI)"];
-    private static readonly string[] BarColorModeLabels = ["统一敌对色 / 暗黑血条模式", "随仇恨状态染色"];
-    private static readonly string[] StatusPosLabels = ["血条右侧外置 (推荐)", "血条左侧外置"];
-    private static readonly string[] StatusIconStyleLabels = ["原版 3:4 盾形比例 (推荐)", "ElvUI 中心等比方框 (不压扁)"];
-    private static readonly string[] FontLabels = ["游戏字体 (Axis)", "数字字体 (MiedingerMed)"];
-    private static readonly string[] HpTextModeLabels = ["仅百分比 (85%)", "缩写 + 百分比 (1.4M | 85%)", "仅当前血量 (1.4M)", "隐藏"];
+    private static readonly string[] PreviewLabels =
+    [
+        "关闭",
+        "4 个目标",
+        "8 个目标",
+    ];
+
+    public string[] PreviewModeLabels => PreviewLabels;
+    public int PreviewModeIndex
+    {
+        get => (int)PreviewMode;
+        set => PreviewMode = (EnemyPreviewMode)Math.Clamp(value, 0, PreviewLabels.Length - 1);
+    }
+    public int DefaultEditPreviewIndex => (int)EnemyPreviewMode.Dungeon4;
+    public bool SupportsHudPositionEdit => true;
+    public string? PositionEditHint => null;
+
+    public bool TryGetEditScreenRect(out Vector2 topLeftScreen, out Vector2 sizeScreen)
+        => VanillaHudAnchor.TryGetOverlayScreenRect(_node, out topLeftScreen, out sizeScreen);
+
+    public void ApplyEditDragDelta(Vector2 deltaScreen)
+    {
+        VanillaHudAnchor.GetViewportSize(out float vpW, out float vpH);
+        _cfg.AnchorToVanillaHud = false;
+        _cfg.HasNormalizedPosition = true;
+        _cfg.NormX = Math.Clamp(_cfg.NormX + deltaScreen.X / MathF.Max(1f, vpW), 0.01f, 0.99f);
+        _cfg.NormY = Math.Clamp(_cfg.NormY + deltaScreen.Y / MathF.Max(1f, vpH), 0.01f, 0.99f);
+    }
+
+    private static readonly string[] DirectionLabels = ["纵向向下", "纵向向上"];
+    private static readonly string[] LayerLabels = ["游戏界面后方", "游戏界面上方"];
+    private static readonly string[] BarColorModeLabels = ["统一敌对色", "随仇恨染色"];
+    private static readonly string[] StatusPosLabels = ["血条右侧", "血条左侧"];
+    private static readonly string[] StatusIconStyleLabels = ["原生盾形比例", "等比方框"];
+    private static readonly string[] FontLabels = PlayerCastBarConfig.FontChoiceLabels;
+    private static readonly string[] HpTextModeLabels = ["仅百分比", "缩写与百分比", "仅当前血量", "隐藏"];
+    private static readonly string[] ThreatStyleLabels =
+    [
+        "左侧仇恨竖条",
+        "原生仇恨图标",
+        "编号徽章染色",
+        "仇恨百分比",
+        "隐藏",
+    ];
+    private static readonly string[] LetterStyleLabels =
+    [
+        "独立编号槽",
+        "名称前缀",
+        "隐藏",
+    ];
+    private static readonly string[] CastPlacementLabels =
+    [
+        "血条下方",
+        "血条右侧",
+        "血条左侧",
+    ];
 
     public EnemyListModule(
         EnemyListConfig cfg,
@@ -86,7 +135,7 @@ internal sealed class EnemyListModule : IUiRedrawModule
     {
         if (_disposed || _node == null) return;
 
-        bool shouldHideVanilla = _cfg.Enabled && _cfg.HideVanillaEnemyList && ctx.IsLoggedIn;
+        bool shouldHideVanilla = ctx.PluginEnabled && _cfg.Enabled && _cfg.HideVanillaEnemyList && ctx.IsLoggedIn;
         _addonHider.SetHidden(VanillaEnemyListAddonName, shouldHideVanilla);
 
         if (_cfg.OverlayLayer != _activeLayer && _overlayController != null)
@@ -99,13 +148,25 @@ internal sealed class EnemyListModule : IUiRedrawModule
 
         if (!_cfg.Enabled || !ctx.IsLoggedIn || ctx.HideGlobalUi)
         {
-            _node.IsVisible = false;
+            VanillaHudAnchor.SetOverlayVisible(_node, false);
             return;
         }
 
+        if (!_cfg.HasNormalizedPosition && ctx.IsLoggedIn)
+        {
+            if (VanillaHudAnchor.TryReadVanillaNormalizedPosition(VanillaEnemyListAddonName, useCenter: false, out float nx, out float ny))
+            {
+                _cfg.NormX = nx;
+                _cfg.NormY = ny;
+            }
+            _cfg.AnchorToVanillaHud = false;
+            _cfg.HasNormalizedPosition = true;
+            _saveConfig();
+        }
+
         var vanillaAnchor = VanillaHudAnchor.Resolve(VanillaEnemyListAddonName);
-        var snapshot = _state.Update(_cfg, ctx, _objectTable, _resolver, PreviewMode);
-        _node.ApplySnapshot(snapshot, ctx.UnlockDragging, vanillaAnchor);
+        var snapshot = _state.Update(_cfg, ctx, _objectTable, _resolver, PreviewMode, _log);
+        _node.ApplySnapshot(snapshot, false, vanillaAnchor, ctx.IsGlobalEditMode);
     }
 
     public void ResetDefaults()
@@ -113,9 +174,12 @@ internal sealed class EnemyListModule : IUiRedrawModule
         var def = EnemyListConfig.CreateDefault();
         _cfg.Enabled = def.Enabled;
         _cfg.HideVanillaEnemyList = def.HideVanillaEnemyList;
-        _cfg.AnchorToVanillaHud = def.AnchorToVanillaHud;
+        _cfg.AnchorToVanillaHud = false;
         _cfg.FollowVanillaHudScale = def.FollowVanillaHudScale;
         _cfg.PreviewInHudLayout = def.PreviewInHudLayout;
+        _cfg.NormX = def.NormX;
+        _cfg.NormY = def.NormY;
+        _cfg.HasNormalizedPosition = true;
         _cfg.OffsetX = def.OffsetX;
         _cfg.OffsetY = def.OffsetY;
         _cfg.X = def.X;
@@ -148,6 +212,10 @@ internal sealed class EnemyListModule : IUiRedrawModule
         _cfg.ShowFocusTag = def.ShowFocusTag;
         _cfg.FocusTagColor = def.FocusTagColor;
 
+        _cfg.ThreatIndicatorStyle = def.ThreatIndicatorStyle;
+        _cfg.LetterStyle = def.LetterStyle;
+        _cfg.LetterBadgeBgColor = def.LetterBadgeBgColor;
+        _cfg.LetterBadgeTextColor = def.LetterBadgeTextColor;
         _cfg.ShowEnmitySlot = def.ShowEnmitySlot;
         _cfg.ShowEnmityPercent = def.ShowEnmityPercent;
         _cfg.InvertEnmityForTank = def.InvertEnmityForTank;
@@ -160,7 +228,11 @@ internal sealed class EnemyListModule : IUiRedrawModule
         _cfg.TankLostColor = def.TankLostColor;
 
         _cfg.ShowCastBar = def.ShowCastBar;
+        _cfg.CastBarPlacement = def.CastBarPlacement;
+        _cfg.ShowCastIcon = def.ShowCastIcon;
         _cfg.CastBarHeight = def.CastBarHeight;
+        _cfg.CastBarOutsideWidth = def.CastBarOutsideWidth;
+        _cfg.CastBarOutsideGap = def.CastBarOutsideGap;
         _cfg.CastBarColor = def.CastBarColor;
         _cfg.InterruptibleCastColor = def.InterruptibleCastColor;
         _cfg.InterruptibleBorderAlert = def.InterruptibleBorderAlert;
@@ -242,47 +314,38 @@ internal sealed class EnemyListModule : IUiRedrawModule
     {
         bool c = false;
 
-        bool en = _cfg.Enabled;
-        if (ImGui.Checkbox("启用重绘仇恨列表", ref en)) { IsEnabled = en; }
-        ImGui.SameLine();
         bool hide = _cfg.HideVanillaEnemyList;
-        if (ImGui.Checkbox("隐藏原版仇恨列表 (_EnemyList)", ref hide))
+        if (ImGui.Checkbox("隐藏原版仇恨列表", ref hide))
         {
             _cfg.HideVanillaEnemyList = hide;
             _addonHider.SetHidden(VanillaEnemyListAddonName, _cfg.Enabled && hide);
             c = true;
         }
 
-        bool anchor = _cfg.AnchorToVanillaHud;
-        if (ImGui.Checkbox("锚定到原版「界面设置」(_EnemyList 左上角)", ref anchor)) { _cfg.AnchorToVanillaHud = anchor; c = true; }
-        if (_cfg.AnchorToVanillaHud)
+        bool follow = _cfg.FollowVanillaHudScale;
+        if (ImGui.Checkbox("跟随游戏界面缩放", ref follow)) { _cfg.FollowVanillaHudScale = follow; c = true; }
+        ImGui.SameLine();
+        if (ImGui.SmallButton("对齐到原版位置"))
         {
-            bool follow = _cfg.FollowVanillaHudScale;
-            if (ImGui.Checkbox("跟随原版界面设置缩放", ref follow)) { _cfg.FollowVanillaHudScale = follow; c = true; }
-            ImGui.SameLine();
-            bool hudPrev = _cfg.PreviewInHudLayout;
-            if (ImGui.Checkbox("界面设置时显示 4 怪预览", ref hudPrev)) { _cfg.PreviewInHudLayout = hudPrev; c = true; }
+            if (VanillaHudAnchor.TryReadVanillaNormalizedPosition(VanillaEnemyListAddonName, useCenter: false, out float nx, out float ny))
+            {
+                _cfg.NormX = nx;
+                _cfg.NormY = ny;
+                _cfg.AnchorToVanillaHud = false;
+                _cfg.HasNormalizedPosition = true;
+                c = true;
+            }
+        }
 
-            float ox = _cfg.OffsetX, oy = _cfg.OffsetY;
-            ImGui.SetNextItemWidth(140f);
-            if (ImGui.DragFloat("水平偏移 (X)", ref ox, 1f, -600f, 600f, "%.0f")) { _cfg.OffsetX = ox; c = true; }
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(140f);
-            if (ImGui.DragFloat("垂直偏移 (Y)", ref oy, 1f, -600f, 600f, "%.0f")) { _cfg.OffsetY = oy; c = true; }
-        }
-        else
-        {
-            float x = _cfg.X, y = _cfg.Y;
-            ImGui.SetNextItemWidth(140f);
-            if (ImGui.DragFloat("屏幕 X", ref x, 1f, 0f, 3840f, "%.0f")) { _cfg.X = x; c = true; }
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(140f);
-            if (ImGui.DragFloat("屏幕 Y", ref y, 1f, 0f, 2160f, "%.0f")) { _cfg.Y = y; c = true; }
-        }
+        float pxPct = _cfg.NormX * 100f, pyPct = _cfg.NormY * 100f;
+        ImGui.SetNextItemWidth(220f);
+        if (UiWidgets.DragFloat("水平位置 (%)", ref pxPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormX = pxPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
+        ImGui.SetNextItemWidth(220f);
+        if (UiWidgets.DragFloat("垂直位置 (%)", ref pyPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormY = pyPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
 
         float scale = _cfg.Scale;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("缩放倍率", ref scale, 0.5f, 2.0f, "%.2f")) { _cfg.Scale = scale; c = true; }
+        if (UiWidgets.SliderFloat("缩放倍率", ref scale, 0.5f, 2.0f, "%.2f")) { _cfg.Scale = scale; c = true; }
 
         int layer = (int)_cfg.OverlayLayer;
         ImGui.SetNextItemWidth(250f);
@@ -295,19 +358,19 @@ internal sealed class EnemyListModule : IUiRedrawModule
 
         int maxE = _cfg.MaxEnemies;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderInt("最多显示敌人数量", ref maxE, 1, 8)) { _cfg.MaxEnemies = maxE; c = true; }
+        if (UiWidgets.SliderInt("最多显示敌人数量", ref maxE, 1, 8)) { _cfg.MaxEnemies = maxE; c = true; }
 
         float rw = _cfg.RowWidth;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("行宽 (px)", ref rw, 120f, 340f, "%.0f")) { _cfg.RowWidth = rw; c = true; }
+        if (UiWidgets.SliderFloat("行宽 (px)", ref rw, 120f, 340f, "%.0f")) { _cfg.RowWidth = rw; c = true; }
 
         float rh = _cfg.RowHeight;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("基础行高 (px)", ref rh, 18f, 44f, "%.0f")) { _cfg.RowHeight = rh; c = true; }
+        if (UiWidgets.SliderFloat("基础行高 (px)", ref rh, 18f, 44f, "%.0f")) { _cfg.RowHeight = rh; c = true; }
 
         float rg = _cfg.RowSpacing;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("行间距 (px)", ref rg, 0f, 16f, "%.0f")) { _cfg.RowSpacing = rg; c = true; }
+        if (UiWidgets.SliderFloat("行间距 (px)", ref rg, 0f, 16f, "%.0f")) { _cfg.RowSpacing = rg; c = true; }
 
         return c;
     }
@@ -322,7 +385,7 @@ internal sealed class EnemyListModule : IUiRedrawModule
 
         float border = _cfg.BorderThickness;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("边框厚度 (px)", ref border, 0f, 3f, "%.0f")) { _cfg.BorderThickness = border; c = true; }
+        if (UiWidgets.SliderFloat("边框厚度 (px)", ref border, 0f, 3f, "%.0f")) { _cfg.BorderThickness = border; c = true; }
 
         Vector4 bc = _cfg.BorderColor;
         if (ImGui.ColorEdit4("默认边框色", ref bc)) { _cfg.BorderColor = bc; c = true; }
@@ -331,7 +394,7 @@ internal sealed class EnemyListModule : IUiRedrawModule
 
         ImGui.Separator();
         bool darkMode = _cfg.DarkModeHealth;
-        if (ImGui.Checkbox("暗黑血条模式（深色血条 + 亮色名称）", ref darkMode)) { _cfg.DarkModeHealth = darkMode; c = true; }
+        if (ImGui.Checkbox("暗黑血条模式", ref darkMode)) { _cfg.DarkModeHealth = darkMode; c = true; }
         if (_cfg.DarkModeHealth)
         {
             Vector4 df = _cfg.DarkHealthFillColor;
@@ -349,15 +412,31 @@ internal sealed class EnemyListModule : IUiRedrawModule
         if (ImGui.Checkbox("显示掉血延迟残影", ref tr)) { _cfg.ShowDamageTrail = tr; c = true; }
 
         ImGui.Separator();
-        ImGui.TextUnformatted("仇恨状态槽与坦克反色警示");
-        bool es = _cfg.ShowEnmitySlot;
-        if (ImGui.Checkbox("显示左侧仇恨色槽", ref es)) { _cfg.ShowEnmitySlot = es; c = true; }
-        ImGui.SameLine();
-        bool ep = _cfg.ShowEnmityPercent;
-        if (ImGui.Checkbox("显示仇恨百分比", ref ep)) { _cfg.ShowEnmityPercent = ep; c = true; }
+        ImGui.TextUnformatted("仇恨提示与系统 A~G 编号");
+        int tsIdx = (int)_cfg.ThreatIndicatorStyle;
+        ImGui.SetNextItemWidth(280f);
+        if (ImGui.Combo("仇恨提示样式", ref tsIdx, ThreatStyleLabels, ThreatStyleLabels.Length))
+        {
+            _cfg.ThreatIndicatorStyle = (EnemyThreatIndicatorStyle)tsIdx;
+            c = true;
+        }
+        int lsIdx = (int)_cfg.LetterStyle;
+        ImGui.SetNextItemWidth(240f);
+        if (ImGui.Combo("系统 A~G 编号", ref lsIdx, LetterStyleLabels, LetterStyleLabels.Length))
+        {
+            _cfg.LetterStyle = (EnemyLetterStyle)lsIdx;
+            c = true;
+        }
+        if (_cfg.LetterStyle == EnemyLetterStyle.BadgeSlot && _cfg.ThreatIndicatorStyle != EnemyThreatIndicatorStyle.LetterBadgeColor)
+        {
+            Vector4 lbg = _cfg.LetterBadgeBgColor;
+            if (ImGui.ColorEdit4("编号槽背景色", ref lbg, ImGuiColorEditFlags.AlphaBar)) { _cfg.LetterBadgeBgColor = lbg; c = true; }
+            Vector4 lfg = _cfg.LetterBadgeTextColor;
+            if (ImGui.ColorEdit4("编号槽文字色", ref lfg, ImGuiColorEditFlags.AlphaBar)) { _cfg.LetterBadgeTextColor = lfg; c = true; }
+        }
 
         bool inv = _cfg.InvertEnmityForTank;
-        if (ImGui.Checkbox("坦克职业智能反色（稳仇绿/青，漏仇亮红）", ref inv)) { _cfg.InvertEnmityForTank = inv; c = true; }
+        if (ImGui.Checkbox("坦克职业仇恨反色", ref inv)) { _cfg.InvertEnmityForTank = inv; c = true; }
         bool lostAlert = _cfg.TankLostAggroBorderAlert;
         if (ImGui.Checkbox("坦克漏仇时整行红框警示", ref lostAlert)) { _cfg.TankLostAggroBorderAlert = lostAlert; c = true; }
 
@@ -371,7 +450,7 @@ internal sealed class EnemyListModule : IUiRedrawModule
         if (ImGui.Checkbox("当前目标高亮竖条与边框", ref sel)) { _cfg.ShowSelectedIndicator = sel; c = true; }
         ImGui.SameLine();
         bool ft = _cfg.ShowFocusTag;
-        if (ImGui.Checkbox("焦点目标显示 [F] 标记", ref ft)) { _cfg.ShowFocusTag = ft; c = true; }
+        if (ImGui.Checkbox("显示焦点标记", ref ft)) { _cfg.ShowFocusTag = ft; c = true; }
 
         return c;
     }
@@ -381,16 +460,36 @@ internal sealed class EnemyListModule : IUiRedrawModule
         bool c = false;
 
         bool show = _cfg.ShowCastBar;
-        if (ImGui.Checkbox("显示每行内嵌敌人咏唱条（无需切换目标）", ref show)) { _cfg.ShowCastBar = show; c = true; }
+        if (ImGui.Checkbox("显示敌人咏唱条", ref show)) { _cfg.ShowCastBar = show; c = true; }
         if (!_cfg.ShowCastBar) return c;
+
+        int cpIdx = (int)_cfg.CastBarPlacement;
+        ImGui.SetNextItemWidth(250f);
+        if (ImGui.Combo("咏唱条位置", ref cpIdx, CastPlacementLabels, CastPlacementLabels.Length))
+        {
+            _cfg.CastBarPlacement = (EnemyCastBarPlacement)cpIdx;
+            c = true;
+        }
+        bool showIcon = _cfg.ShowCastIcon;
+        if (ImGui.Checkbox("左侧显示技能图标", ref showIcon)) { _cfg.ShowCastIcon = showIcon; c = true; }
 
         float h = _cfg.CastBarHeight;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("咏唱条高度 (px)", ref h, 7f, 22f, "%.0f")) { _cfg.CastBarHeight = h; c = true; }
+        if (UiWidgets.SliderFloat("咏唱条高度 (px)", ref h, 10f, 26f, "%.0f")) { _cfg.CastBarHeight = h; c = true; }
 
         int fs = _cfg.CastFontSize;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("咏唱文字字号", ref fs, 7, 16)) { _cfg.CastFontSize = fs; c = true; }
+        if (UiWidgets.SliderInt("咏唱文字字号", ref fs, 6, 28)) { _cfg.CastFontSize = fs; c = true; }
+
+        if (_cfg.CastBarPlacement is EnemyCastBarPlacement.OutsideLeft or EnemyCastBarPlacement.OutsideRight)
+        {
+            float cw = _cfg.CastBarOutsideWidth;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("外置宽度 (px)", ref cw, 80f, 260f, "%.0f")) { _cfg.CastBarOutsideWidth = cw; c = true; }
+            float cg = _cfg.CastBarOutsideGap;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("外置间距 (px)", ref cg, 0f, 16f, "%.0f")) { _cfg.CastBarOutsideGap = cg; c = true; }
+        }
 
         Vector4 col = _cfg.CastBarColor;
         if (ImGui.ColorEdit4("普通读条颜色", ref col)) { _cfg.CastBarColor = col; c = true; }
@@ -409,7 +508,7 @@ internal sealed class EnemyListModule : IUiRedrawModule
         bool c = false;
 
         bool show = _cfg.ShowStatusIcons;
-        if (ImGui.Checkbox("显示敌人状态图标（最多 3 个）", ref show)) { _cfg.ShowStatusIcons = show; c = true; }
+        if (ImGui.Checkbox("显示敌人状态图标", ref show)) { _cfg.ShowStatusIcons = show; c = true; }
         if (!_cfg.ShowStatusIcons) return c;
 
         int pos = (int)_cfg.StatusPosition;
@@ -422,20 +521,20 @@ internal sealed class EnemyListModule : IUiRedrawModule
 
         int max = _cfg.MaxStatusIcons;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("最多显示数量", ref max, 1, 3)) { _cfg.MaxStatusIcons = max; c = true; }
+        if (UiWidgets.SliderInt("最多显示数量", ref max, 1, 3)) { _cfg.MaxStatusIcons = max; c = true; }
 
         float sz = _cfg.StatusIconSize;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("图标高度 (px)", ref sz, 14f, 28f, "%.0f")) { _cfg.StatusIconSize = sz; c = true; }
+        if (UiWidgets.SliderFloat("图标高度 (px)", ref sz, 14f, 28f, "%.0f")) { _cfg.StatusIconSize = sz; c = true; }
 
         float gap = _cfg.StatusIconGap;
         ImGui.SetNextItemWidth(180f);
-        if (ImGui.SliderFloat("图标间距 (px)", ref gap, 0f, 8f, "%.0f")) { _cfg.StatusIconGap = gap; c = true; }
+        if (UiWidgets.SliderFloat("图标间距 (px)", ref gap, 0f, 8f, "%.0f")) { _cfg.StatusIconGap = gap; c = true; }
 
         bool own = _cfg.ShowOwnDebuffs;
         if (ImGui.Checkbox("显示自身施加的 DoT / Debuff", ref own)) { _cfg.ShowOwnDebuffs = own; c = true; }
         bool mit = _cfg.ShowKeyRaidMitigations;
-        if (ImGui.Checkbox("显示关键团队减伤 / 易伤（雪仇/昏乱/牵制/连环计等）", ref mit)) { _cfg.ShowKeyRaidMitigations = mit; c = true; }
+        if (ImGui.Checkbox("显示关键团队减伤与易伤", ref mit)) { _cfg.ShowKeyRaidMitigations = mit; c = true; }
 
         bool tm = _cfg.ShowStatusTimers;
         if (ImGui.Checkbox("显示剩余倒计时", ref tm)) { _cfg.ShowStatusTimers = tm; c = true; }
@@ -455,10 +554,10 @@ internal sealed class EnemyListModule : IUiRedrawModule
         if (ImGui.Combo("敌人名字体", ref nf, FontLabels, FontLabels.Length)) { _cfg.NameFont = (CastFontChoice)nf; c = true; }
         int nfs = _cfg.NameFontSize;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("名字字号", ref nfs, 8, 20)) { _cfg.NameFontSize = nfs; c = true; }
+        if (UiWidgets.SliderInt("名字字号", ref nfs, 6, 36)) { _cfg.NameFontSize = nfs; c = true; }
         int mnc = _cfg.MaxNameChars;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("名字最大字符数 (0=不限)", ref mnc, 0, 24)) { _cfg.MaxNameChars = mnc; c = true; }
+        if (UiWidgets.SliderInt("名字最大字符数 (0=不限)", ref mnc, 0, 40)) { _cfg.MaxNameChars = mnc; c = true; }
 
         ImGui.Separator();
         int hm = (int)_cfg.HpTextMode;
@@ -469,14 +568,14 @@ internal sealed class EnemyListModule : IUiRedrawModule
         if (ImGui.Combo("血量字体", ref hf, FontLabels, FontLabels.Length)) { _cfg.HpFont = (CastFontChoice)hf; c = true; }
         int hfs = _cfg.HpFontSize;
         ImGui.SetNextItemWidth(160f);
-        if (ImGui.SliderInt("血量字号", ref hfs, 8, 20)) { _cfg.HpFontSize = hfs; c = true; }
+        if (UiWidgets.SliderInt("血量字号", ref hfs, 6, 36)) { _cfg.HpFontSize = hfs; c = true; }
 
         ImGui.Separator();
         ImGui.TextUnformatted("原生鼠标交互");
         bool inter = _cfg.EnableInteraction;
         if (ImGui.Checkbox("左键点击选中敌人", ref inter)) { _cfg.EnableInteraction = inter; c = true; }
         bool menu = _cfg.EnableNativeContextMenu;
-        if (ImGui.Checkbox("右键打开原生菜单（拖动 >6px 旋转视角）", ref menu)) { _cfg.EnableNativeContextMenu = menu; c = true; }
+        if (ImGui.Checkbox("右键打开原生菜单", ref menu)) { _cfg.EnableNativeContextMenu = menu; c = true; }
         bool mo = _cfg.EnableMouseOverTarget;
         if (ImGui.Checkbox("悬停支持 <mo> 宏", ref mo)) { _cfg.EnableMouseOverTarget = mo; c = true; }
 

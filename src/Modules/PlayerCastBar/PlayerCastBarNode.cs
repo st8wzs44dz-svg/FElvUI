@@ -79,7 +79,7 @@ internal sealed unsafe class PlayerCastBarNode : OverlayNode
 
         Position = new Vector2(MathF.Round(cfg.X), MathF.Round(cfg.Y));
         Size = new Vector2(MathF.Round(cfg.Width), MathF.Round(cfg.Height));
-        IsVisible = false;
+        VanillaHudAnchor.SetOverlayVisible(this, false);
 
         // 1. Main crisp black outer border
         _outerBorder = new BackgroundImageNode
@@ -242,11 +242,11 @@ internal sealed unsafe class PlayerCastBarNode : OverlayNode
 
         if (!snap.Visible)
         {
-            IsVisible = false;
+            VanillaHudAnchor.SetOverlayVisible(this, false);
             return;
         }
 
-        IsVisible = true;
+        VanillaHudAnchor.SetOverlayVisible(this, true);
         Alpha = Math.Clamp(snap.Alpha, 0f, 1f);
 
         EnsureTexturesBound();
@@ -260,7 +260,10 @@ internal sealed unsafe class PlayerCastBarNode : OverlayNode
         }
         else
         {
-            scale = Math.Clamp(_cfg.Scale <= 0.01f ? 1f : _cfg.Scale, 0.50f, 2.50f);
+            float baseScale = _cfg.FollowVanillaHudScale
+                ? (VanillaHudAnchor.GetGlobalUiScale() / parentScale)
+                : 1f;
+            scale = Math.Clamp(baseScale * (_cfg.Scale <= 0.01f ? 1f : _cfg.Scale), 0.40f, 3.00f);
         }
 
         float border = MathF.Round(Math.Clamp(_cfg.BorderThickness, 0f, 4f) * scale);
@@ -287,7 +290,10 @@ internal sealed unsafe class PlayerCastBarNode : OverlayNode
         }
         else if (!allowPluginDrag)
         {
-            Position = new Vector2(MathF.Round(_cfg.X), MathF.Round(_cfg.Y));
+            VanillaHudAnchor.GetViewportSize(out float vpW, out float vpH);
+            Position = new Vector2(
+                MathF.Round((_cfg.NormX * vpW) / parentScale - totalW * 0.5f),
+                MathF.Round((_cfg.NormY * vpH) / parentScale - totalH * 0.5f));
         }
 
         // Icon layout decision
@@ -452,13 +458,14 @@ internal sealed unsafe class PlayerCastBarNode : OverlayNode
         // Typography updates (dirty-checked for zero overhead)
         float padX = MathF.Round(6f * scale);
 
-        uint timeFs = (uint)Math.Clamp(MathF.Round(_cfg.CastTimeFontSize * scale), 8f, 40f);
-        uint nameFs = (uint)Math.Clamp(MathF.Round(_cfg.SpellNameFontSize * scale), 8f, 40f);
+        uint timeFs = (uint)Math.Clamp(MathF.Round(_cfg.CastTimeFontSize * scale), 6f, 64f);
+        uint nameFs = (uint)Math.Clamp(MathF.Round(_cfg.SpellNameFontSize * scale), 6f, 64f);
         FontType nameFt = PlayerCastBarConfig.ToFontType(_cfg.SpellNameFont);
         FontType timeFt = PlayerCastBarConfig.ToFontType(_cfg.CastTimeFont);
 
         bool showTime = _cfg.ShowCastTime && snap.State != CastVisualState.Interrupted;
-        float timeBoxW = showTime ? MathF.Min(barW * 0.45f, MathF.Round(96f * scale)) : 0f;
+        string timeStr = showTime ? FormatCastTime(snap, _cfg.TimeFormat, Math.Clamp(_cfg.TimeDecimals, 0, 2)) : string.Empty;
+        float timeBoxW = showTime ? UiTextLayoutHelper.EstimateTextWidth(timeStr, timeFs, 8f * scale, 28f * scale, barW * 0.48f) : 0f;
         float nameBoxW = MathF.Max(24f, barW - padX * 2f - (showTime ? timeBoxW + 4f : 0f));
 
         // Spell name
@@ -494,7 +501,6 @@ internal sealed unsafe class PlayerCastBarNode : OverlayNode
             _castTimeText.TextColor = _cfg.CastTimeColor;
             _castTimeText.TextOutlineColor = _cfg.CastTimeOutlineColor;
 
-            string timeStr = FormatCastTime(snap, _cfg.TimeFormat, Math.Clamp(_cfg.TimeDecimals, 0, 2));
             float timeBoxH = MathF.Max(barH, timeFs + 4f);
             float timeY = MathF.Round(barTop + (barH - timeBoxH) * 0.5f + _cfg.CastTimeOffsetY * scale);
             _castTimeText.IsVisible = true;
@@ -516,7 +522,7 @@ internal sealed unsafe class PlayerCastBarNode : OverlayNode
         bool showLatText = _cfg.ShowLatencyText && isActiveCast && latMs > 1f;
         if (showLatText)
         {
-            uint latFs = (uint)Math.Clamp(MathF.Round(_cfg.LatencyFontSize * scale), 7f, 28f);
+            uint latFs = (uint)Math.Clamp(MathF.Round(_cfg.LatencyFontSize * scale), 6f, 48f);
             if (latFs != _lastLatFontSize) { _lastLatFontSize = latFs; _latencyLabelText.FontSize = latFs; }
             _latencyLabelText.TextColor = _cfg.LatencyTextColor;
             _latencyLabelText.AlignmentType = isChanneling ? AlignmentType.Left : AlignmentType.Right;

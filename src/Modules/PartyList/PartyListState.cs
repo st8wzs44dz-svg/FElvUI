@@ -157,6 +157,7 @@ internal sealed unsafe class PartyListState
 
     private static readonly byte[][] PreviewTooltips = new byte[PartyListSnapshot.MaxMembers][];
 
+    private readonly CastStaleGuard _castGuard = new();
     private readonly PartyListSnapshot _snapshot = new();
     private readonly Dictionary<uint, float> _trailPcts = new();
     private readonly Dictionary<uint, (int Rank, float Pct)> _enmityMap = new();
@@ -170,6 +171,8 @@ internal sealed unsafe class PartyListState
         PartyPreviewMode previewMode)
     {
         float dt = ctx.DeltaTime;
+        var replay = NativeCastInfoHelper.GetReplayState();
+        _castGuard.BeginFrame(in replay, dt);
 
         if (previewMode != PartyPreviewMode.Off)
             return BuildPreview(cfg, previewMode == PartyPreviewMode.Raid8Man ? 8 : 4, dt);
@@ -235,7 +238,7 @@ internal sealed unsafe class PartyListState
                 if (cfg.ShowCastBar && !slot.IsDead && !(cfg.CastBarSkipSelf && slot.IsLocalPlayer))
                 {
                     CastInfo* ci = bc->GetCastInfo();
-                    if (ci != null && ci->IsCasting && ci->TotalCastTime > 0.01f)
+                    if (_castGuard.IsCastActive(entityId, ch, ci, in replay, dt))
                     {
                         var actMeta = resolver.ResolveAction((ActionType)ci->ActionType, ci->ActionId);
                         bool passFilter = cfg.CastBarFilter switch
@@ -616,5 +619,6 @@ internal sealed unsafe class PartyListState
     public void Reset()
     {
         _trailPcts.Clear();
+        _castGuard.Reset();
     }
 }

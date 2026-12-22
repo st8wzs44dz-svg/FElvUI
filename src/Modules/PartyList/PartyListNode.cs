@@ -55,7 +55,7 @@ internal sealed unsafe class PartyListNode : OverlayNode
 
         Position = new Vector2(MathF.Round(cfg.X), MathF.Round(cfg.Y));
         Size = new Vector2(MathF.Round(cfg.RowWidth), MathF.Round(cfg.RowHeight * 4 + cfg.RowSpacing * 3));
-        IsVisible = false;
+        VanillaHudAnchor.SetOverlayVisible(this, false);
 
         _playerMenu = new KtkContextMenu();
         _playerMenu.AddItem("选中自己", () =>
@@ -113,11 +113,11 @@ internal sealed unsafe class PartyListNode : OverlayNode
         // Driven explicitly by PartyListModule.
     }
 
-    public void ApplySnapshot(PartyListSnapshot snap, bool unlockDragging, in VanillaHudRect vanillaAnchor)
+    public void ApplySnapshot(PartyListSnapshot snap, bool unlockDragging, in VanillaHudRect vanillaAnchor, bool isGlobalEditMode = false)
     {
         bool anchoredMode = _cfg.AnchorToVanillaHud && vanillaAnchor.Valid;
-        bool allowPluginDrag = unlockDragging && !anchoredMode;
-        bool disableRowCollision = allowPluginDrag || (vanillaAnchor.IsHudLayoutOpen && anchoredMode);
+        bool allowPluginDrag = unlockDragging && !anchoredMode && !isGlobalEditMode;
+        bool disableRowCollision = isGlobalEditMode || allowPluginDrag || (vanillaAnchor.IsHudLayoutOpen && anchoredMode);
 
         bool anyCollisionChanged = false;
         if (allowPluginDrag != _lastAllowPluginDrag)
@@ -135,11 +135,11 @@ internal sealed unsafe class PartyListNode : OverlayNode
         {
             for (int i = 0; i < PartyListSnapshot.MaxMembers; i++)
                 _rows[i].HideRow();
-            IsVisible = false;
+            VanillaHudAnchor.SetOverlayVisible(this, false);
             return;
         }
 
-        IsVisible = true;
+        VanillaHudAnchor.SetOverlayVisible(this, true);
 
         float parentScale = GetParentScreenScale();
         float scale;
@@ -150,7 +150,10 @@ internal sealed unsafe class PartyListNode : OverlayNode
         }
         else
         {
-            scale = Math.Clamp(_cfg.Scale <= 0.01f ? 1f : _cfg.Scale, 0.50f, 2.50f);
+            float baseScale = _cfg.FollowVanillaHudScale
+                ? (VanillaHudAnchor.GetGlobalUiScale() / parentScale)
+                : 1f;
+            scale = Math.Clamp(baseScale * (_cfg.Scale <= 0.01f ? 1f : _cfg.Scale), 0.40f, 3.00f);
         }
 
         float rowW = MathF.Max(90f, MathF.Round(_cfg.RowWidth * scale));
@@ -186,7 +189,10 @@ internal sealed unsafe class PartyListNode : OverlayNode
         }
         else if (!allowPluginDrag)
         {
-            Position = new Vector2(MathF.Round(_cfg.X), MathF.Round(_cfg.Y));
+            VanillaHudAnchor.GetViewportSize(out float vpW, out float vpH);
+            Position = new Vector2(
+                MathF.Round((_cfg.NormX * vpW) / parentScale),
+                MathF.Round((_cfg.NormY * vpH) / parentScale));
         }
 
         for (int i = 0; i < PartyListSnapshot.MaxMembers; i++)

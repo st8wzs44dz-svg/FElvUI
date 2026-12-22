@@ -3,11 +3,9 @@ using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
+using Dalamud.Plugin.Services;
 using FElvUI.Core;
-using FElvUI.Modules.EnemyList;
-using FElvUI.Modules.PartyList;
 using FElvUI.Modules.PlayerCastBar;
-using FElvUI.Modules.UnitFrames;
 
 namespace FElvUI.Ui;
 
@@ -15,347 +13,256 @@ internal sealed class MainConfigWindow : Window
 {
     private readonly Configuration _cfg;
     private readonly IReadOnlyList<IUiRedrawModule> _modules;
-    private readonly PlayerCastBarModule _playerCastBarModule;
+    private readonly GlobalEditSession _editSession;
+    private readonly PresetShareModal _shareModal;
     private readonly LatencyTracker _latencyTracker;
     private readonly Action _saveConfig;
+    private readonly Action _saveDiskImmediate;
+    private readonly UiStyleScope _styleScope = new();
 
     private string _selectedId = "global_theme";
     private int _selectedQuickTexture;
-    private int _pushedStyleColors;
-    private int _pushedStyleVars;
+    private int _selectedQuickNameFont;
+    private int _selectedQuickNumFont;
 
-    private static readonly string[] JobSchemeLabels = ["标准职业色", "莫兰迪柔和职业色 (护眼耐看)"];
+    private bool _applyPositionsOnPresetSwitch = true;
+    private string _newPresetName = string.Empty;
+    private string _newPresetDesc = string.Empty;
+    private string? _renamingPresetName;
+    private string _renameBuffer = string.Empty;
+    private string? _pendingDeletePreset;
+    private bool _confirmResetActive;
 
-    private static readonly string[] CastPreviewModeLabels =
+    private static readonly string[] JobSchemeLabels = ["标准职业色", "莫兰迪柔和色"];
+
+    private static readonly (string Title, string[] Ids)[] SidebarGroups =
     [
-        "预览: 关闭 (实况)",
-        "预览: 普通读条 (炽炎)",
-        "预览: 引导排空 (武装戍卫)",
-        "预览: 滑步窗口",
-        "预览: 中断状态",
-    ];
-
-    private static readonly string[] UnitPreviewModeLabels =
-    [
-        "预览: 关闭 (实况)",
-        "预览: 普通状态",
-        "预览: 满血护盾 + 残影",
-        "预览: 低血量警示",
-        "预览: 坦克无敌 / 死而不僵",
-    ];
-
-    private static readonly string[] PartyPreviewModeLabels =
-    [
-        "预览: 关闭 (实况)",
-        "预览: 4人小队",
-        "预览: 8人高难满编",
-    ];
-
-    private static readonly string[] EnemyPreviewModeLabels =
-    [
-        "预览: 关闭 (实况)",
-        "预览: 4怪小队本",
-        "预览: 8怪高难满编",
+        ("单位血条", ["player_frame", "target_frame", "focus_frame"]),
+        ("咏唱条", ["player_castbar", "target_cast_bar"]),
+        ("团队与战斗", ["party_list", "enemy_list", "name_plates"]),
     ];
 
     public MainConfigWindow(
         Configuration cfg,
         IReadOnlyList<IUiRedrawModule> modules,
-        PlayerCastBarModule playerCastBarModule,
+        GlobalEditSession editSession,
+        PresetShareModal shareModal,
         LatencyTracker latencyTracker,
-        Action saveConfig)
-        : base("FElvUI — 系统界面重绘设置##FElvUIMain", ImGuiWindowFlags.NoCollapse)
+        Action saveConfig,
+        Action saveDiskImmediate)
+        : base("FElvUI 设置##FElvUIMain", ImGuiWindowFlags.NoCollapse)
     {
         _cfg = cfg;
         _modules = modules;
-        _playerCastBarModule = playerCastBarModule;
+        _editSession = editSession;
+        _shareModal = shareModal;
         _latencyTracker = latencyTracker;
         _saveConfig = saveConfig;
+        _saveDiskImmediate = saveDiskImmediate;
 
-        Size = new Vector2(820, 600);
+        Size = new Vector2(880, 620);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(680, 480),
-            MaximumSize = new Vector2(1400, 1000),
+            MinimumSize = new Vector2(720, 500),
+            MaximumSize = new Vector2(1440, 1020),
         };
+
         _selectedQuickTexture = (int)_cfg.Theme.DefaultBarTexture;
+        _selectedQuickNameFont = (int)_cfg.Theme.DefaultNameFont;
+        _selectedQuickNumFont = (int)_cfg.Theme.DefaultNumberFont;
     }
 
-    public override void PreDraw()
-    {
-        _pushedStyleColors = 0;
-        _pushedStyleVars = 0;
-        if (!_cfg.Theme.UseModernSettingsStyle) return;
-
-        PushVar(ImGuiStyleVar.WindowRounding, 8f);
-        PushVar(ImGuiStyleVar.ChildRounding, 6f);
-        PushVar(ImGuiStyleVar.FrameRounding, 5f);
-        PushVar(ImGuiStyleVar.PopupRounding, 6f);
-        PushVar(ImGuiStyleVar.GrabRounding, 4f);
-        PushVar(ImGuiStyleVar.TabRounding, 5f);
-        PushVar(ImGuiStyleVar.WindowBorderSize, 1f);
-        PushVar(ImGuiStyleVar.FrameBorderSize, 0f);
-
-        PushColor(ImGuiCol.WindowBg, new Vector4(0.082f, 0.092f, 0.118f, 0.96f));
-        PushColor(ImGuiCol.ChildBg, new Vector4(0.105f, 0.118f, 0.150f, 0.92f));
-        PushColor(ImGuiCol.PopupBg, new Vector4(0.095f, 0.106f, 0.138f, 0.98f));
-        PushColor(ImGuiCol.Border, new Vector4(0.240f, 0.278f, 0.355f, 0.65f));
-        PushColor(ImGuiCol.Separator, new Vector4(0.240f, 0.278f, 0.355f, 0.55f));
-        PushColor(ImGuiCol.TitleBg, new Vector4(0.068f, 0.076f, 0.100f, 0.98f));
-        PushColor(ImGuiCol.TitleBgActive, new Vector4(0.090f, 0.104f, 0.138f, 0.98f));
-        PushColor(ImGuiCol.FrameBg, new Vector4(0.150f, 0.170f, 0.215f, 0.95f));
-        PushColor(ImGuiCol.FrameBgHovered, new Vector4(0.195f, 0.222f, 0.280f, 0.98f));
-        PushColor(ImGuiCol.FrameBgActive, new Vector4(0.230f, 0.265f, 0.335f, 1.00f));
-        PushColor(ImGuiCol.Button, new Vector4(0.165f, 0.192f, 0.248f, 0.96f));
-        PushColor(ImGuiCol.ButtonHovered, new Vector4(0.240f, 0.345f, 0.500f, 0.98f));
-        PushColor(ImGuiCol.ButtonActive, new Vector4(0.290f, 0.450f, 0.660f, 1.00f));
-        PushColor(ImGuiCol.Header, new Vector4(0.210f, 0.295f, 0.430f, 0.85f));
-        PushColor(ImGuiCol.HeaderHovered, new Vector4(0.255f, 0.370f, 0.540f, 0.92f));
-        PushColor(ImGuiCol.HeaderActive, new Vector4(0.290f, 0.440f, 0.640f, 1.00f));
-        PushColor(ImGuiCol.Tab, new Vector4(0.125f, 0.142f, 0.182f, 0.92f));
-        PushColor(ImGuiCol.TabHovered, new Vector4(0.240f, 0.355f, 0.520f, 0.96f));
-        PushColor(ImGuiCol.TabActive, new Vector4(0.215f, 0.325f, 0.485f, 1.00f));
-        PushColor(ImGuiCol.CheckMark, new Vector4(0.360f, 0.720f, 0.980f, 1.00f));
-        PushColor(ImGuiCol.SliderGrab, new Vector4(0.330f, 0.640f, 0.920f, 0.92f));
-        PushColor(ImGuiCol.SliderGrabActive, new Vector4(0.450f, 0.760f, 1.000f, 1.00f));
-    }
-
-    public override void PostDraw()
-    {
-        if (_pushedStyleColors > 0)
-        {
-            ImGui.PopStyleColor(_pushedStyleColors);
-            _pushedStyleColors = 0;
-        }
-        if (_pushedStyleVars > 0)
-        {
-            ImGui.PopStyleVar(_pushedStyleVars);
-            _pushedStyleVars = 0;
-        }
-    }
-
-    private void PushColor(ImGuiCol col, Vector4 value)
-    {
-        ImGui.PushStyleColor(col, value);
-        _pushedStyleColors++;
-    }
-
-    private void PushVar(ImGuiStyleVar var, float value)
-    {
-        ImGui.PushStyleVar(var, value);
-        _pushedStyleVars++;
-    }
+    public override void PreDraw() => _styleScope.PushModernTheme(_cfg.Theme.UseModernSettingsStyle);
+    public override void PostDraw() => _styleScope.Pop();
 
     public override void Draw()
     {
-        DrawTopToolbar();
+        DrawTopCommandBar();
         ImGui.Separator();
 
-        float sidebarWidth = 175f;
+        var style = ImGui.GetStyle();
+        float sidebarWidth = MathF.Max(186f, ImGui.CalcTextSize("    人物咏唱条  ").X + style.WindowPadding.X * 2f + 22f);
         if (ImGui.BeginChild("FElvUISidebar", new Vector2(sidebarWidth, 0), true))
-        {
             DrawSidebar();
-        }
         ImGui.EndChild();
 
         ImGui.SameLine();
 
         if (ImGui.BeginChild("FElvUIContent", new Vector2(0, 0), false))
-        {
             DrawContentPane();
-        }
         ImGui.EndChild();
     }
 
-    private IUiRedrawModule? FindSelectedModule()
+    private IUiRedrawModule? FindModule(string id)
     {
         foreach (var m in _modules)
-            if (m.Id == _selectedId) return m;
+        {
+            if (string.Equals(m.Id, id, StringComparison.Ordinal))
+                return m;
+        }
         return null;
     }
 
-    private void DrawTopToolbar()
+    private void DrawTopCommandBar()
     {
         bool globalEn = _cfg.Enabled;
-        if (ImGui.Checkbox("启用总开关", ref globalEn))
+        if (ImGui.Checkbox("启用 FElvUI", ref globalEn))
         {
             _cfg.Enabled = globalEn;
             _saveConfig();
         }
 
-        var selected = FindSelectedModule();
-        bool isAnchored = selected switch
-        {
-            PlayerCastBarModule => _cfg.PlayerCastBar.AnchorToVanillaHud,
-            UnitFrameModule uf => GetUnitConfig(uf.Kind).AnchorToVanillaHud,
-            PartyListModule => _cfg.PartyList.AnchorToVanillaHud,
-            EnemyListModule => _cfg.EnemyList.AnchorToVanillaHud,
-            _ => _cfg.PlayerCastBar.AnchorToVanillaHud,
-        };
-
+        var style = ImGui.GetStyle();
         ImGui.SameLine();
-        if (isAnchored)
+        float presetComboW = MathF.Max(150f, ImGui.CalcTextSize("默认预设名称").X + style.FramePadding.X * 2f + ImGui.GetFrameHeight());
+        ImGui.SetNextItemWidth(presetComboW);
+        if (ImGui.BeginCombo("##TopPresetCombo", _cfg.ActivePresetName))
         {
-            ImGui.TextColored(new Vector4(0.45f, 0.78f, 1.0f, 1.0f), "定位: 游戏界面设置");
-        }
-        else
-        {
-            bool unlock = _cfg.UnlockDragging;
-            if (unlock)
-                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.82f, 0.48f, 0.12f, 1f));
-            if (ImGui.Button(unlock ? "锁定位置 (当前可拖动)" : "解锁拖动"))
+            foreach (var p in _cfg.Presets)
             {
-                _cfg.UnlockDragging = !unlock;
-                _saveConfig();
+                bool active = string.Equals(p.Name, _cfg.ActivePresetName, StringComparison.Ordinal);
+                if (ImGui.Selectable(p.Name, active) && !active)
+                {
+                    PresetManager.SwitchPreset(_cfg, p.Name, _applyPositionsOnPresetSwitch);
+                    SyncQuickSelectorsFromCfg();
+                    _saveDiskImmediate();
+                    _editSession.ShowToast($"已切换到预设：{p.Name}");
+                }
+                if (active) ImGui.SetItemDefaultFocus();
             }
-            if (unlock)
-                ImGui.PopStyleColor();
+            ImGui.EndCombo();
         }
 
         ImGui.SameLine();
-        if (selected is PartyListModule plm)
-        {
-            int prevMode = (int)plm.PreviewMode;
-            ImGui.SetNextItemWidth(215f);
-            if (ImGui.Combo("##PartyPreviewMode", ref prevMode, PartyPreviewModeLabels, PartyPreviewModeLabels.Length))
-                plm.PreviewMode = (PartyPreviewMode)prevMode;
-        }
-        else if (selected is EnemyListModule elm)
-        {
-            int prevMode = (int)elm.PreviewMode;
-            ImGui.SetNextItemWidth(215f);
-            if (ImGui.Combo("##EnemyPreviewMode", ref prevMode, EnemyPreviewModeLabels, EnemyPreviewModeLabels.Length))
-                elm.PreviewMode = (EnemyPreviewMode)prevMode;
-        }
-        else if (selected is UnitFrameModule ufm)
-        {
-            int prevMode = (int)ufm.PreviewMode;
-            ImGui.SetNextItemWidth(215f);
-            if (ImGui.Combo("##UnitPreviewMode", ref prevMode, UnitPreviewModeLabels, UnitPreviewModeLabels.Length))
-                ufm.PreviewMode = (UnitFramePreviewMode)prevMode;
-        }
-        else
-        {
-            int prevMode = (int)_playerCastBarModule.PreviewMode;
-            ImGui.SetNextItemWidth(215f);
-            if (ImGui.Combo("##CastPreviewMode", ref prevMode, CastPreviewModeLabels, CastPreviewModeLabels.Length))
-                _playerCastBarModule.PreviewMode = (CastPreviewMode)prevMode;
-        }
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.08f, 0.48f, 0.78f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.14f, 0.58f, 0.90f, 1f));
+        if (ImGui.Button("进入全局预览与编辑"))
+            _editSession.Enter(restoreMainWindowOnExit: true);
+        ImGui.PopStyleColor(2);
+
+        ImGui.SameLine();
+        if (ImGui.Button("导入 / 分享"))
+            _shareModal.OpenImport();
 
         ImGui.SameLine();
         if (_latencyTracker.HasSample)
-            ImGui.TextColored(new Vector4(0.45f, 0.92f, 0.55f, 1f), $"RTT: {(int)MathF.Round(_latencyTracker.MeasuredLatencyMs)}ms");
+            ImGui.TextColored(new Vector4(0.45f, 0.92f, 0.55f, 1f), $"RTT {(int)MathF.Round(_latencyTracker.MeasuredLatencyMs)}ms");
         else
-            ImGui.TextDisabled("RTT: 待采样");
-    }
+            ImGui.TextDisabled("RTT --");
 
-    private UnitFrameConfig GetUnitConfig(UnitFrameKind kind) => kind switch
-    {
-        UnitFrameKind.Target => _cfg.TargetFrame,
-        UnitFrameKind.FocusTarget => _cfg.FocusFrame,
-        _ => _cfg.PlayerFrame,
-    };
+        if (_editSession.HasToast)
+        {
+            var col = _editSession.ToastIsError
+                ? new Vector4(0.98f, 0.45f, 0.45f, 1f)
+                : new Vector4(0.45f, 0.92f, 0.66f, 1f);
+            ImGui.TextColored(col, _editSession.ToastText);
+        }
+    }
 
     private void DrawSidebar()
     {
+        ImGui.TextDisabled("全局");
         if (ImGui.Selectable("全局主题", _selectedId == "global_theme"))
             _selectedId = "global_theme";
+        if (ImGui.Selectable("预设管理", _selectedId == "presets"))
+            _selectedId = "presets";
 
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextDisabled("已实现模块");
-
-        foreach (var module in _modules)
+        foreach (var (title, ids) in SidebarGroups)
         {
-            bool selected = _selectedId == module.Id;
-            if (ImGui.Selectable(module.DisplayName, selected))
-                _selectedId = module.Id;
-        }
+            ImGui.Spacing();
+            ImGui.Separator();
+            ImGui.TextDisabled(title);
 
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextDisabled("后续规划 (占位)");
-        ImGui.BeginDisabled(true);
-        ImGui.Selectable("目标咏唱条", false);
-        ImGui.Selectable("Buff / Debuff 栏", false);
-        ImGui.EndDisabled();
+            foreach (var id in ids)
+            {
+                var mod = FindModule(id);
+                if (mod == null) continue;
+
+                var dl = ImGui.GetWindowDrawList();
+                Vector2 cursor = ImGui.GetCursorScreenPos();
+                uint dotCol = mod.IsEnabled ? 0xFF22C55Eu : 0xFF64748Bu;
+                dl.AddCircleFilled(new Vector2(cursor.X + 7f, cursor.Y + ImGui.GetTextLineHeight() * 0.5f + 1f), 3.5f, dotCol);
+
+                bool selected = _selectedId == mod.Id;
+                if (ImGui.Selectable($"    {mod.DisplayName}##sb_{mod.Id}", selected))
+                    _selectedId = mod.Id;
+            }
+        }
     }
 
     private void DrawContentPane()
     {
         if (_selectedId == "global_theme")
         {
-            DrawGlobalThemeSettings();
+            DrawGlobalThemePage();
+            return;
+        }
+        if (_selectedId == "presets")
+        {
+            DrawPresetManagementPage();
             return;
         }
 
-        var module = FindSelectedModule();
+        var module = FindModule(_selectedId);
         if (module == null) return;
 
-        ImGui.TextUnformatted(module.DisplayName);
-        if (module is PlayerCastBarModule pcb)
-        {
-            ImGui.SameLine(MathF.Max(140f, ImGui.GetWindowWidth() - 125f));
-            if (ImGui.Button("恢复默认设置"))
-                pcb.ResetDefaults();
-        }
-        else if (module is UnitFrameModule uf)
-        {
-            ImGui.SameLine(MathF.Max(140f, ImGui.GetWindowWidth() - 125f));
-            if (ImGui.Button("恢复默认设置"))
-                uf.ResetDefaults();
-        }
-        else if (module is PartyListModule pl)
-        {
-            ImGui.SameLine(MathF.Max(140f, ImGui.GetWindowWidth() - 125f));
-            if (ImGui.Button("恢复默认设置"))
-                pl.ResetDefaults();
-        }
-        else if (module is EnemyListModule el)
-        {
-            ImGui.SameLine(MathF.Max(140f, ImGui.GetWindowWidth() - 125f));
-            if (ImGui.Button("恢复默认设置"))
-                el.ResetDefaults();
-        }
-
+        DrawModuleHeader(module);
         ImGui.Separator();
         module.DrawSettings();
     }
 
-    private void DrawGlobalThemeSettings()
+    private void DrawModuleHeader(IUiRedrawModule module)
+    {
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(module.DisplayName);
+
+        ImGui.SameLine();
+        bool en = module.IsEnabled;
+        if (ImGui.Checkbox("启用##mod_en", ref en))
+            module.IsEnabled = en;
+
+        if (module.PreviewModeLabels.Length > 1)
+        {
+            ImGui.SameLine();
+            int pIdx = module.PreviewModeIndex;
+            var style = ImGui.GetStyle();
+            float maxLabelW = 0f;
+            foreach (var lbl in module.PreviewModeLabels)
+                maxLabelW = MathF.Max(maxLabelW, ImGui.CalcTextSize(lbl).X);
+            float prevComboW = MathF.Max(130f, maxLabelW + ImGui.GetFrameHeight() + style.FramePadding.X * 2f + 12f);
+            ImGui.SetNextItemWidth(prevComboW);
+            if (ImGui.Combo("##mod_prev", ref pIdx, module.PreviewModeLabels, module.PreviewModeLabels.Length))
+                module.PreviewModeIndex = pIdx;
+        }
+
+        float resetBtnW = ImGui.CalcTextSize("恢复默认").X + ImGui.GetStyle().FramePadding.X * 2f + 10f;
+        float rightEdge = ImGui.GetWindowContentRegionMax().X;
+        ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 12f, rightEdge - resetBtnW));
+        if (ImGui.Button("恢复默认", new Vector2(resetBtnW, 0)))
+            module.ResetDefaults();
+
+        if (!string.IsNullOrEmpty(module.PositionEditHint))
+            ImGui.TextDisabled(module.PositionEditHint);
+    }
+
+    private void DrawGlobalThemePage()
     {
         bool c = false;
-        ImGui.TextUnformatted("全局主题与通用行为");
+        ImGui.TextUnformatted("全局主题");
         ImGui.Separator();
 
         bool hideCut = _cfg.Theme.HideInCutscenes;
-        if (ImGui.Checkbox("过场动画与读图切换时自动隐藏全部重绘界面", ref hideCut))
-        {
-            _cfg.Theme.HideInCutscenes = hideCut;
-            c = true;
-        }
-
+        if (ImGui.Checkbox("过场动画与读图时隐藏", ref hideCut)) { _cfg.Theme.HideInCutscenes = hideCut; c = true; }
+        ImGui.SameLine();
         bool modernUi = _cfg.Theme.UseModernSettingsStyle;
-        if (ImGui.Checkbox("使用现代深色设置窗口样式", ref modernUi))
-        {
-            _cfg.Theme.UseModernSettingsStyle = modernUi;
-            c = true;
-        }
+        if (ImGui.Checkbox("现代深色设置界面", ref modernUi)) { _cfg.Theme.UseModernSettingsStyle = modernUi; c = true; }
         ImGui.SameLine();
         bool applyBorder = _cfg.Theme.ApplyBorderThicknessOnPreset;
-        if (ImGui.Checkbox("应用主题时同步调整边框粗细", ref applyBorder))
-        {
-            _cfg.Theme.ApplyBorderThicknessOnPreset = applyBorder;
-            c = true;
-        }
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextUnformatted("快捷全局样式");
+        if (ImGui.Checkbox("切换主题时同步边框粗细", ref applyBorder)) { _cfg.Theme.ApplyBorderThicknessOnPreset = applyBorder; c = true; }
 
         bool darkMode = _cfg.Theme.DarkModeHealth;
-        if (ImGui.Checkbox("暗黑血条模式 (Dark Mode：深色血条 + 职业/阵营色名称)", ref darkMode))
+        if (ImGui.Checkbox("暗黑血条模式", ref darkMode))
         {
             _cfg.Theme.DarkModeHealth = darkMode;
             _cfg.PlayerFrame.DarkModeHealth = darkMode;
@@ -368,7 +275,7 @@ internal sealed class MainConfigWindow : Window
         }
 
         int schemeIdx = (int)_cfg.Theme.JobColorScheme;
-        ImGui.SetNextItemWidth(240f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("职业调色方案", ref schemeIdx, JobSchemeLabels, JobSchemeLabels.Length))
         {
             _cfg.Theme.JobColorScheme = (JobColorScheme)schemeIdx;
@@ -376,13 +283,29 @@ internal sealed class MainConfigWindow : Window
             c = true;
         }
 
+        int jiStyleIdx = (int)_cfg.Theme.JobIconStyle;
+        ImGui.SetNextItemWidth(220f);
+        if (ImGui.Combo("职业图标样式", ref jiStyleIdx, JobPalette.JobIconStyleLabels, JobPalette.JobIconStyleLabels.Length))
+        {
+            var chosen = (JobIconStyle)jiStyleIdx;
+            _cfg.Theme.JobIconStyle = chosen;
+            _cfg.PartyList.JobIconStyle = chosen;
+            _cfg.NamePlates.FriendlyJobIconStyle = chosen;
+            c = true;
+        }
+
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextUnformatted("现代全局主题预设（一键换装，不改动已调好的位置与尺寸）");
+        ImGui.TextUnformatted("主题预设");
         ImGui.Spacing();
 
         if (ImGui.BeginTable("ThemePresetGrid", 2, ImGuiTableFlags.SizingStretchSame))
         {
+            var cardStyle = ImGui.GetStyle();
+            float lineH = ImGui.GetTextLineHeight();
+            float frameH = ImGui.GetFrameHeight();
+            float cardH = cardStyle.WindowPadding.Y * 2f + 10f + cardStyle.ItemSpacing.Y * 3f + lineH * 2f + frameH + 8f;
+
             for (int i = 0; i < ThemePresetCatalog.Presets.Length; i++)
             {
                 var preset = ThemePresetCatalog.Presets[i];
@@ -393,46 +316,38 @@ internal sealed class MainConfigWindow : Window
                 if (isActive)
                     ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.36f, 0.72f, 0.98f, 0.92f));
 
-                if (ImGui.BeginChild("PresetCard", new Vector2(0, 104f), true, ImGuiWindowFlags.NoScrollbar))
+                if (ImGui.BeginChild("PresetCard", new Vector2(0, cardH), true, ImGuiWindowFlags.NoScrollbar))
                 {
-                    var drawList = ImGui.GetWindowDrawList();
+                    var dl = ImGui.GetWindowDrawList();
                     var p0 = ImGui.GetCursorScreenPos();
                     float cardW = MathF.Max(80f, ImGui.GetContentRegionAvail().X);
-                    float swatchH = 10f;
                     float segW = cardW / preset.Swatches.Length;
                     for (int s = 0; s < preset.Swatches.Length; s++)
                     {
-                        var col = ImGui.ColorConvertFloat4ToU32(preset.Swatches[s]);
-                        drawList.AddRectFilled(
+                        dl.AddRectFilled(
                             new Vector2(p0.X + s * segW, p0.Y),
-                            new Vector2(p0.X + (s + 1) * segW, p0.Y + swatchH),
-                            col);
+                            new Vector2(p0.X + (s + 1) * segW, p0.Y + 8f),
+                            ImGui.ColorConvertFloat4ToU32(preset.Swatches[s]));
                     }
-                    ImGui.Dummy(new Vector2(cardW, swatchH + 4f));
+                    ImGui.Dummy(new Vector2(cardW, 10f));
 
                     if (isActive)
                         ImGui.TextColored(new Vector4(0.45f, 0.80f, 1.0f, 1.0f), $"{preset.DisplayName}  [当前]");
                     else
                         ImGui.TextUnformatted(preset.DisplayName);
 
-                    ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + cardW);
                     ImGui.TextDisabled(preset.Subtitle);
-                    ImGui.PopTextWrapPos();
-
-                    ImGui.SetCursorPosY(ImGui.GetWindowHeight() - 28f);
-                    if (ImGui.Button(isActive ? "重新应用" : "应用此主题", new Vector2(110f, 22f)))
+                    ImGui.Spacing();
+                    if (ImGui.Button(isActive ? "重新应用" : "应用"))
                     {
                         ThemePresetCatalog.ApplyPreset(_cfg, preset.Id, _cfg.Theme.ApplyBorderThicknessOnPreset);
                         _selectedQuickTexture = (int)preset.BarTexture;
                         c = true;
                     }
-                    ImGui.SameLine();
-                    ImGui.TextDisabled($"材质: {preset.BarTexture}");
                 }
                 ImGui.EndChild();
 
-                if (isActive)
-                    ImGui.PopStyleColor();
+                if (isActive) ImGui.PopStyleColor();
                 ImGui.PopID();
             }
             ImGui.EndTable();
@@ -440,33 +355,329 @@ internal sealed class MainConfigWindow : Window
 
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextDisabled("单独统一所有模块（咏唱条 + 三套血条 + 小队列表 + 仇恨列表 + 头顶名牌）条体材质：");
-        ImGui.SetNextItemWidth(260f);
+        ImGui.TextUnformatted("材质与字体");
+        ImGui.SetNextItemWidth(220f);
         ImGui.Combo("##GlobalBarTexture", ref _selectedQuickTexture, UiTextureLibrary.StyleLabels, UiTextureLibrary.StyleLabels.Length);
         ImGui.SameLine();
-        if (ImGui.Button("一键应用材质到全部模块"))
+        if (ImGui.Button("应用材质到全部"))
         {
             ApplyTextureToAll((BarTextureStyle)Math.Clamp(_selectedQuickTexture, 0, UiTextureLibrary.StyleLabels.Length - 1));
             c = true;
         }
 
+        ImGui.SetNextItemWidth(220f);
+        ImGui.Combo("名称字体##GlobalNameFont", ref _selectedQuickNameFont, PlayerCastBarConfig.FontChoiceLabels, PlayerCastBarConfig.FontChoiceLabels.Length);
+        ImGui.SetNextItemWidth(220f);
+        ImGui.Combo("数字字体##GlobalNumFont", ref _selectedQuickNumFont, PlayerCastBarConfig.FontChoiceLabels, PlayerCastBarConfig.FontChoiceLabels.Length);
+        if (ImGui.Button("应用字体到全部"))
+        {
+            ApplyFontsToAll(
+                (CastFontChoice)Math.Clamp(_selectedQuickNameFont, 0, PlayerCastBarConfig.FontChoiceLabels.Length - 1),
+                (CastFontChoice)Math.Clamp(_selectedQuickNumFont, 0, PlayerCastBarConfig.FontChoiceLabels.Length - 1));
+            c = true;
+        }
+
+        if (c) _saveConfig();
+    }
+
+    private void DrawPresetManagementPage()
+    {
+        ImGui.TextUnformatted("预设管理");
+        ImGui.Separator();
+
+        var activeEntry = PresetManager.FindPreset(_cfg, _cfg.ActivePresetName);
+        int enabledCount = activeEntry != null ? PresetManager.CountEnabledModules(activeEntry.Data) : _modules.Count;
+
+        bool openNewPresetPopup = false;
+        var pStyle = ImGui.GetStyle();
+        float pLineH = ImGui.GetTextLineHeight();
+        float pFrameH = ImGui.GetFrameHeight();
+        float btnH = pFrameH + 4f;
+        float wNew = ImGui.CalcTextSize("另存为新预设").X + pStyle.FramePadding.X * 2f + 12f;
+        float wExp = ImGui.CalcTextSize("导出分享码").X + pStyle.FramePadding.X * 2f + 12f;
+        float wImp = ImGui.CalcTextSize("导入分享码").X + pStyle.FramePadding.X * 2f + 12f;
+        float btnsTotalW = wNew + wExp + wImp + pStyle.ItemSpacing.X * 2f;
+        string summaryLine = $"{_cfg.ActivePresetName} · {enabledCount}/{_modules.Count} 模块启用";
+        float leftInfoW = MathF.Max(ImGui.CalcTextSize("当前预设").X, ImGui.CalcTextSize(summaryLine).X);
+        float availBannerW = ImGui.GetContentRegionAvail().X;
+        bool singleRowBanner = leftInfoW + 24f + btnsTotalW <= availBannerW;
+        float bannerH = singleRowBanner
+            ? MathF.Max(pLineH * 2f + pStyle.ItemSpacing.Y, btnH) + pStyle.WindowPadding.Y * 2f + 4f
+            : pLineH * 2f + pStyle.ItemSpacing.Y * 2f + btnH + pStyle.WindowPadding.Y * 2f + 6f;
+
+        if (ImGui.BeginChild("ActivePresetSummary", new Vector2(-1, bannerH), true, ImGuiWindowFlags.NoScrollbar))
+        {
+            ImGui.TextDisabled("当前预设");
+            ImGui.TextColored(new Vector4(0.45f, 0.82f, 1.0f, 1.0f), _cfg.ActivePresetName);
+            ImGui.SameLine();
+            ImGui.TextDisabled($"· {enabledCount}/{_modules.Count} 模块启用");
+
+            if (singleRowBanner)
+            {
+                float bx = MathF.Max(leftInfoW + 20f, ImGui.GetWindowWidth() - pStyle.WindowPadding.X - btnsTotalW);
+                float by = MathF.Max(pStyle.WindowPadding.Y, (ImGui.GetWindowHeight() - btnH) * 0.5f);
+                ImGui.SetCursorPos(new Vector2(bx, by));
+            }
+            else
+            {
+                ImGui.Spacing();
+            }
+
+            if (ImGui.Button("另存为新预设", new Vector2(wNew, btnH)))
+            {
+                _newPresetName = PresetManager.MakeUniqueName(_cfg, $"{_cfg.ActivePresetName} 副本");
+                _newPresetDesc = activeEntry?.Description ?? string.Empty;
+                openNewPresetPopup = true;
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("导出分享码", new Vector2(wExp, btnH)))
+                _shareModal.OpenExport(_cfg.ActivePresetName);
+            ImGui.SameLine();
+            if (ImGui.Button("导入分享码", new Vector2(wImp, btnH)))
+                _shareModal.OpenImport();
+        }
+        ImGui.EndChild();
+
+        if (openNewPresetPopup)
+            ImGui.OpenPopup("##NewPresetPopup");
+
+        if (ImGui.BeginPopup("##NewPresetPopup"))
+        {
+            ImGui.SetNextItemWidth(240f);
+            ImGui.InputText("名称", ref _newPresetName, 64);
+            ImGui.SetNextItemWidth(240f);
+            ImGui.InputText("备注", ref _newPresetDesc, 160);
+            if (ImGui.Button("创建并启用"))
+            {
+                var payload = PresetManager.CapturePayload(_cfg, PresetScopeMask.All);
+                var created = PresetManager.CreatePreset(_cfg, _newPresetName, _newPresetDesc, payload);
+                _cfg.ActivePresetName = created.Name;
+                _saveDiskImmediate();
+                _editSession.ShowToast($"已创建预设：{created.Name}");
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("取消"))
+                ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+        }
+
+        ImGui.Spacing();
+        ImGui.Checkbox("切换预设时同步应用模块位置", ref _applyPositionsOnPresetSwitch);
+        ImGui.Spacing();
+
+        string? pendingSwitch = null;
+        string? pendingOverwrite = null;
+        string? pendingDuplicate = null;
+        string? pendingDeleteExecute = null;
+        string? pendingShare = null;
+
+        int presetCols = ImGui.GetContentRegionAvail().X >= 680f ? 2 : 1;
+        if (ImGui.BeginTable("UserPresetGrid", presetCols, ImGuiTableFlags.SizingStretchSame))
+        {
+            float presetCardH = pStyle.WindowPadding.Y * 2f + pFrameH + pLineH * 2f + pStyle.ItemSpacing.Y * 4f + pFrameH + 6f;
+
+            for (int i = 0; i < _cfg.Presets.Count; i++)
+            {
+                var p = _cfg.Presets[i];
+                bool isActive = string.Equals(p.Name, _cfg.ActivePresetName, StringComparison.Ordinal);
+                ImGui.TableNextColumn();
+
+                ImGui.PushID($"preset_card_{i}_{p.Name}");
+                if (isActive)
+                    ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.36f, 0.72f, 0.98f, 0.92f));
+
+                if (ImGui.BeginChild("UserPresetCard", new Vector2(0, presetCardH), true, ImGuiWindowFlags.NoScrollbar))
+                {
+                    if (string.Equals(_renamingPresetName, p.Name, StringComparison.Ordinal))
+                    {
+                        ImGui.SetNextItemWidth(170f);
+                        ImGui.InputText("##RenameBox", ref _renameBuffer, 64);
+                        ImGui.SameLine();
+                        if (ImGui.SmallButton("确定"))
+                        {
+                            if (PresetManager.RenamePreset(_cfg, p.Name, _renameBuffer))
+                            {
+                                _saveDiskImmediate();
+                                _editSession.ShowToast("已重命名预设");
+                            }
+                            _renamingPresetName = null;
+                        }
+                        ImGui.SameLine();
+                        if (ImGui.SmallButton("取消"))
+                            _renamingPresetName = null;
+                    }
+                    else
+                    {
+                        if (isActive)
+                            ImGui.TextColored(new Vector4(0.45f, 0.82f, 1.0f, 1.0f), $"{p.Name}  [当前]");
+                        else
+                            ImGui.TextUnformatted(p.Name);
+                    }
+
+                    ImGui.TextDisabled(string.IsNullOrWhiteSpace(p.Description) ? "无备注" : p.Description);
+                    ImGui.TextDisabled($"更新 {p.UpdatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm} · {PresetManager.CountEnabledModules(p.Data)}/{_modules.Count} 启用");
+
+                    ImGui.Spacing();
+                    if (isActive)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.08f, 0.48f, 0.78f, 1f));
+                        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.14f, 0.58f, 0.90f, 1f));
+                        if (ImGui.SmallButton("编辑布局"))
+                            _editSession.Enter(restoreMainWindowOnExit: true);
+                        ImGui.PopStyleColor(2);
+                    }
+                    else
+                    {
+                        if (ImGui.SmallButton("切换"))
+                            pendingSwitch = p.Name;
+                    }
+
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("覆盖"))
+                        pendingOverwrite = p.Name;
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("复制"))
+                        pendingDuplicate = p.Name;
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("改名"))
+                    {
+                        _renamingPresetName = p.Name;
+                        _renameBuffer = p.Name;
+                    }
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton("分享"))
+                        pendingShare = p.Name;
+
+                    if (_cfg.Presets.Count > 1)
+                    {
+                        ImGui.SameLine();
+                        if (string.Equals(_pendingDeletePreset, p.Name, StringComparison.Ordinal))
+                        {
+                            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.68f, 0.18f, 0.22f, 1f));
+                            if (ImGui.SmallButton("确认删"))
+                            {
+                                pendingDeleteExecute = p.Name;
+                                _pendingDeletePreset = null;
+                            }
+                            ImGui.PopStyleColor();
+                        }
+                        else
+                        {
+                            if (ImGui.SmallButton("删除"))
+                                _pendingDeletePreset = p.Name;
+                        }
+                    }
+                }
+                ImGui.EndChild();
+
+                if (isActive) ImGui.PopStyleColor();
+                ImGui.PopID();
+            }
+            ImGui.EndTable();
+        }
+
+        if (pendingSwitch != null)
+        {
+            PresetManager.SwitchPreset(_cfg, pendingSwitch, _applyPositionsOnPresetSwitch);
+            SyncQuickSelectorsFromCfg();
+            _saveDiskImmediate();
+            _editSession.ShowToast($"已切换到预设：{pendingSwitch}");
+        }
+        else if (pendingOverwrite != null)
+        {
+            PresetManager.OverwritePresetFromLive(_cfg, pendingOverwrite);
+            _saveDiskImmediate();
+            _editSession.ShowToast($"已覆盖预设：{pendingOverwrite}");
+        }
+        else if (pendingDuplicate != null)
+        {
+            PresetManager.DuplicatePreset(_cfg, pendingDuplicate);
+            _saveDiskImmediate();
+        }
+        else if (pendingDeleteExecute != null)
+        {
+            PresetManager.DeletePreset(_cfg, pendingDeleteExecute);
+            SyncQuickSelectorsFromCfg();
+            _saveDiskImmediate();
+        }
+        else if (pendingShare != null)
+        {
+            _shareModal.OpenExport(pendingShare);
+        }
+
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextWrapped("提示：所有模块均直接渲染在游戏原生界面层，默认锚定「系统 → 界面设置」拖动与缩放，完整保留原生文字表现与鼠标交互。命令 /felvui 可随时开关本窗口。");
+        if (!_confirmResetActive)
+        {
+            if (ImGui.Button("重置当前预设为默认"))
+                _confirmResetActive = true;
+        }
+        else
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.68f, 0.18f, 0.22f, 1f));
+            if (ImGui.Button("确认重置当前预设"))
+            {
+                PresetManager.ResetActivePresetToDefaults(_cfg);
+                SyncQuickSelectorsFromCfg();
+                _saveDiskImmediate();
+                _confirmResetActive = false;
+                _editSession.ShowToast("当前预设已重置为默认");
+            }
+            ImGui.PopStyleColor();
+            ImGui.SameLine();
+            if (ImGui.Button("取消"))
+                _confirmResetActive = false;
+        }
+    }
 
-        if (c)
-            _saveConfig();
+    private void SyncQuickSelectorsFromCfg()
+    {
+        _selectedQuickTexture = (int)_cfg.Theme.DefaultBarTexture;
+        _selectedQuickNameFont = (int)_cfg.Theme.DefaultNameFont;
+        _selectedQuickNumFont = (int)_cfg.Theme.DefaultNumberFont;
     }
 
     private void ApplyTextureToAll(BarTextureStyle style)
     {
         _cfg.Theme.DefaultBarTexture = style;
         _cfg.PlayerCastBar.BarTexture = style;
+        _cfg.TargetCastBar.BarTexture = style;
         _cfg.PlayerFrame.BarTexture = style;
         _cfg.TargetFrame.BarTexture = style;
         _cfg.FocusFrame.BarTexture = style;
         _cfg.PartyList.BarTexture = style;
         _cfg.EnemyList.BarTexture = style;
         _cfg.NamePlates.BarTexture = style;
+    }
+
+    private void ApplyFontsToAll(CastFontChoice nameFont, CastFontChoice numFont)
+    {
+        _cfg.Theme.DefaultNameFont = nameFont;
+        _cfg.Theme.DefaultNumberFont = numFont;
+
+        _cfg.PlayerCastBar.SpellNameFont = nameFont;
+        _cfg.PlayerCastBar.CastTimeFont = numFont;
+
+        _cfg.TargetCastBar.SpellNameFont = nameFont;
+        _cfg.TargetCastBar.CastTimeFont = numFont;
+
+        _cfg.PlayerFrame.NameFont = nameFont;
+        _cfg.PlayerFrame.HpFont = numFont;
+        _cfg.TargetFrame.NameFont = nameFont;
+        _cfg.TargetFrame.HpFont = numFont;
+        _cfg.FocusFrame.NameFont = nameFont;
+        _cfg.FocusFrame.HpFont = numFont;
+
+        _cfg.PartyList.NameFont = nameFont;
+        _cfg.PartyList.HpFont = numFont;
+        _cfg.PartyList.StatusTimerFont = numFont;
+        _cfg.PartyList.StatusStackFont = numFont;
+
+        _cfg.EnemyList.NameFont = nameFont;
+        _cfg.EnemyList.HpFont = numFont;
+
+        _cfg.NamePlates.NameFont = nameFont;
+        _cfg.NamePlates.HpFont = numFont;
     }
 }
