@@ -50,7 +50,7 @@ public Plugin()
 {
 _c = PluginInterface.GetPluginConfig() as Configuration ?? new();
 if (ConfigSanitizer.Migrate(_c)) PluginInterface.SavePluginConfig(_c);
-JobPalette.ActiveScheme = _c.Theme.JobColorScheme;
+JobPalette.Sync(_c.Theme);
 PresetManager.EnsureInitialized(_c);
 _tex = new(TextureProvider, Log);
 _h = new(AddonLifecycle, Log);

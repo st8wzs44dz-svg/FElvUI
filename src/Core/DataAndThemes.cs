@@ -59,7 +59,8 @@ public static JobColorScheme ActiveScheme { get; set; } public static readonly V
 public static readonly Vector4 FriendlyColor = Hex(0x3F9A66), DeadColor = Hex(0x3D3F47);
 public static readonly Vector4 MpColor = Hex(0x2B6BC9), GpColor = Hex(0x2FA86E), CpColor = Hex(0x9A5BD6);
 private const ulong MpMask = 0x4190F00E0C2UL;
-private static readonly Vector4[] Std = new Vector4[43], Nor = new Vector4[43], RS = new Vector4[43], RN = new Vector4[43];
+private static readonly Vector4[] Std = new Vector4[43], Nor = new Vector4[43], Cus = new Vector4[43], RS = new Vector4[43], RN = new Vector4[43], RC = new Vector4[43];
+private static readonly (int BaseId, int JobId)[] BaseMirrors = [(1, 19), (2, 20), (3, 21), (4, 22), (5, 23), (6, 24), (7, 25), (26, 27), (29, 30)];
 private static readonly string[] Ab = (",GLA,PGL,MRD,LNC,ARC,CNJ,THM,CRP,BSM,ARM,GSM,LTW,WVR,ALC,CUL,MIN,BTN,FSH," + "PLD,MNK,WAR,DRG,BRD,WHM,BLM,ACN,SMN,SCH,ROG,NIN,MCH,DRK,AST,SAM,RDM,BLU,GNB,DNC,RPR,SGE,VPR,PCT").Split(',');
 private static readonly string[] Cn = (",剑术,格斗,斧术,枪术,弓箭,幻术,咒术,刻木,锻铁,铸甲,雕金,制革,裁衣,炼金,烹调,采矿,园艺,捕鱼," + "骑士,武僧,战士,龙骑,诗人,白魔,黑魔,秘术,召唤,学者,双剑,忍者,机工,暗骑,占星,武士,赤魔,青魔,绝枪,舞者,钐镰,贤者,蝰蛇,绘灵").Split(',');
 static JobPalette()
@@ -70,13 +71,76 @@ for (int i = 0; i < 43; i++)
 {
 Std[i] = Hex(sh[i]);
 Nor[i] = Hex(nh[i]);
+Cus[i] = Std[i];
 RS[i] = Rd(Std[i]);
 RN[i] = Rd(Nor[i]);
+RC[i] = RS[i];
 }
 }
 public static uint JobIconId(uint id, JobIconStyle s) => id == 0 ? 0u : (s == JobIconStyle.GlowingTransparent ? 62000u : 62100u) + id;
-public static Vector4 JobColor(uint id) => id < 43 ? (ActiveScheme == JobColorScheme.NordicSoft ? Nor[id] : Std[id]) : (ActiveScheme == JobColorScheme.NordicSoft ? Nor[0] : Std[0]);
-public static Vector4 RdColor(uint id) => id < 43 ? (ActiveScheme == JobColorScheme.NordicSoft ? RN[id] : RS[id]) : RS[0];
+public static Vector4 DefaultColor(uint id) => Std[id < 43u ? id : 0u];
+public static Vector4 NordicColor(uint id) => Nor[id < 43u ? id : 0u];
+public static Vector4 CustomColor(uint id) => Cus[id < 43u ? id : 0u];
+public static Vector4 PreviewReadable(Vector4 c) => Rd(c);
+public static void Sync(GlobalThemeConfig? theme)
+{
+if (theme == null) return;
+ActiveScheme = theme.JobColorScheme;
+for (int i = 0; i < 43; i++)
+{
+Cus[i] = Std[i];
+RC[i] = RS[i];
+}
+if (theme.CustomJobColors is not { Count: > 0 } map) return;
+foreach (var (k, v) in map)
+{
+if ((uint)k >= 43u) continue;
+var c = Fmt.Vec4(v, Std[k]);
+c.W = 1f;
+Cus[k] = c;
+RC[k] = Rd(c);
+}
+foreach (var (bId, jId) in BaseMirrors)
+{
+if (!map.ContainsKey(bId) && map.ContainsKey(jId))
+{
+Cus[bId] = Cus[jId];
+RC[bId] = RC[jId];
+}
+}
+if (map.ContainsKey(8))
+{
+for (int i = 9; i <= 15; i++)
+{
+if (!map.ContainsKey(i))
+{
+Cus[i] = Cus[8];
+RC[i] = RC[8];
+}
+}
+}
+if (map.ContainsKey(16))
+{
+for (int i = 17; i <= 18; i++)
+{
+if (!map.ContainsKey(i))
+{
+Cus[i] = Cus[16];
+RC[i] = RC[16];
+}
+}
+}
+}
+public static Vector4 JobColor(uint id)
+{
+uint ix = id < 43u ? id : 0u;
+return ActiveScheme == JobColorScheme.NordicSoft ? Nor[ix] : ActiveScheme == JobColorScheme.Custom ? Cus[ix] : Std[ix];
+}
+public static Vector4 RdColor(uint id)
+{
+uint ix = id < 43u ? id : 0u;
+return ActiveScheme == JobColorScheme.NordicSoft ? RN[ix] : ActiveScheme == JobColorScheme.Custom ? RC[ix] : RS[ix];
+}
 public static string Abbr(uint id) => id < 43 ? Ab[id] : "";
 public static string CnName(uint id) => id < 43 ? Cn[id] : "";
 public static bool IsMp(uint id) => id < 64 && (MpMask & (1UL << (int)id)) != 0;
@@ -137,7 +201,7 @@ cfg.Theme.JobColorScheme = p.Scheme;
 cfg.Theme.DarkModeHealth = p.Dark;
 cfg.Theme.DarkHealthFillColor = c[2];
 if (bt) cfg.Theme.DefaultBorderThickness = 1;
-JobPalette.ActiveScheme = p.Scheme;
+JobPalette.Sync(cfg.Theme);
 Cast(cfg.PlayerCastBar, p, bt);
 cfg.PlayerCastBar.NormalCastColor = c[4];
 cfg.PlayerCastBar.ChannelCastColor = c[5];
@@ -298,6 +362,7 @@ var src = Pf[i].GetValue(p);
 if (src == null || !s.HasFlag((PresetScopeMask)(1 << i))) continue;
 var dst = Cf[i].GetValue(c)!;
 var sv = dst is HudPosConfig d0 ? (d0.NormX, d0.NormY, d0.HasNormalizedPosition, d0.OffsetX, d0.OffsetY) : default;
+if (dst is GlobalThemeConfig gt) gt.CustomJobColors = null;
 Populate(dst, src);
 if (dst is HudPosConfig d1 && d1 is not NamePlateConfig)
 {
@@ -306,7 +371,7 @@ if (!kp) (d1.NormX, d1.NormY, d1.HasNormalizedPosition, d1.OffsetX, d1.OffsetY) 
 }
 }
 ConfigSanitizer.Sanitize(c);
-JobPalette.ActiveScheme = c.Theme.JobColorScheme;
+JobPalette.Sync(c.Theme);
 }
 public static void EnsureInitialized(Configuration c)
 {

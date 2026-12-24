@@ -34,7 +34,17 @@ internal sealed class MainConfigWindow : Window
     private bool _confirmResetActive;
     private GlobalThemePreset? _confirmApplyThemeId;
 
-    private static readonly string[] JobSchemeLabels = ["标准职业色", "莫兰迪柔和色"];
+    private static readonly string[] JobSchemeLabels = ["标准职业色", "莫兰迪柔和色", "自定义职业色"];
+    private static readonly string[] RoleBatchLabels = ["防护", "治疗", "近战", "远敏", "法系"];
+    private static readonly (string Title, (int Id, string Label)[] Jobs)[] CustomJobGroups =
+    [
+        ("防护职业", [(19, "骑士 PLD"), (21, "战士 WAR"), (32, "暗骑 DRK"), (37, "绝枪 GNB")]),
+        ("治疗职业", [(24, "白魔 WHM"), (28, "学者 SCH"), (33, "占星 AST"), (40, "贤者 SGE")]),
+        ("近战进攻", [(20, "武僧 MNK"), (22, "龙骑 DRG"), (30, "忍者 NIN"), (34, "武士 SAM"), (39, "钐镰 RPR"), (41, "蝰蛇 VPR")]),
+        ("远程物理", [(23, "诗人 BRD"), (31, "机工 MCH"), (38, "舞者 DNC")]),
+        ("远程魔法", [(25, "黑魔 BLM"), (27, "召唤 SMN"), (35, "赤魔 RDM"), (42, "绘灵 PCT"), (36, "青魔 BLU")]),
+        ("生产采集与默认", [(8, "能工巧匠 DoH"), (16, "大地使者 DoL"), (0, "默认 / 未知")]),
+    ];
 
     private static readonly (string Title, string[] Ids)[] SidebarGroups =
     [
@@ -281,7 +291,8 @@ internal sealed class MainConfigWindow : Window
         if (ImGui.Combo("职业调色方案", ref schemeIdx, JobSchemeLabels, JobSchemeLabels.Length))
         {
             _cfg.Theme.JobColorScheme = (JobColorScheme)schemeIdx;
-            JobPalette.ActiveScheme = _cfg.Theme.JobColorScheme;
+            JobPalette.Sync(_cfg.Theme);
+            ConfigSanitizer.Bump();
             c = true;
         }
 
@@ -295,6 +306,9 @@ internal sealed class MainConfigWindow : Window
             _cfg.NamePlates.FriendlyJobIconStyle = chosen;
             c = true;
         }
+
+        if (_cfg.Theme.JobColorScheme == JobColorScheme.Custom)
+            DrawCustomJobPaletteEditor(ref c);
 
         ImGui.Spacing();
         ImGui.Separator();
@@ -399,6 +413,117 @@ internal sealed class MainConfigWindow : Window
         }
 
         if (c) _saveConfig();
+    }
+
+    private void DrawCustomJobPaletteEditor(ref bool changed)
+    {
+        ImGui.Spacing();
+        if (!ImGui.CollapsingHeader("自定义职业调色板##CustomJobPalette", ImGuiTreeNodeFlags.DefaultOpen))
+            return;
+
+        if (ImGui.Button("从标准色导入"))
+        {
+            var map = _cfg.Theme.CustomJobColors ??= new();
+            for (int g = 0; g < CustomJobGroups.Length; g++)
+            {
+                foreach (var (id, _) in CustomJobGroups[g].Jobs)
+                    map[id] = JobPalette.DefaultColor((uint)id);
+            }
+            JobPalette.Sync(_cfg.Theme);
+            ConfigSanitizer.Bump();
+            changed = true;
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("从莫兰迪导入"))
+        {
+            var map = _cfg.Theme.CustomJobColors ??= new();
+            for (int g = 0; g < CustomJobGroups.Length; g++)
+            {
+                foreach (var (id, _) in CustomJobGroups[g].Jobs)
+                    map[id] = JobPalette.NordicColor((uint)id);
+            }
+            JobPalette.Sync(_cfg.Theme);
+            ConfigSanitizer.Bump();
+            changed = true;
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("重置全部"))
+        {
+            _cfg.Theme.CustomJobColors = null;
+            JobPalette.Sync(_cfg.Theme);
+            ConfigSanitizer.Bump();
+            changed = true;
+        }
+
+        ImGui.Spacing();
+        ImGui.TextDisabled("按职能统一:");
+        for (int g = 0; g < RoleBatchLabels.Length; g++)
+        {
+            ImGui.SameLine(0f, 8f);
+            Vector4 rCol = JobPalette.CustomColor((uint)CustomJobGroups[g].Jobs[0].Id);
+            if (ImGui.ColorEdit4($"##role_batch_{g}", ref rCol, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel | ImGuiColorEditFlags.NoAlpha))
+            {
+                var map = _cfg.Theme.CustomJobColors ??= new();
+                rCol.W = 1f;
+                foreach (var (id, _) in CustomJobGroups[g].Jobs)
+                    map[id] = rCol;
+                JobPalette.Sync(_cfg.Theme);
+                ConfigSanitizer.Bump();
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"统一设置全部{RoleBatchLabels[g]}职业颜色（可随时对单个职业单独微调）");
+            ImGui.SameLine(0f, 4f);
+            ImGui.TextDisabled(RoleBatchLabels[g]);
+        }
+
+        for (int g = 0; g < CustomJobGroups.Length; g++)
+        {
+            var group = CustomJobGroups[g];
+            ImGui.Spacing();
+            ImGui.TextDisabled(group.Title);
+            if (ImGui.BeginTable($"##JobTbl_{g}", 4, ImGuiTableFlags.SizingStretchSame))
+            {
+                foreach (var (jobId, label) in group.Jobs)
+                {
+                    ImGui.TableNextColumn();
+                    Vector4 cur = JobPalette.CustomColor((uint)jobId);
+                    bool isCustom = _cfg.Theme.CustomJobColors != null && _cfg.Theme.CustomJobColors.ContainsKey(jobId);
+                    if (ImGui.ColorEdit4($"##jc_{jobId}", ref cur, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel | ImGuiColorEditFlags.NoAlpha))
+                    {
+                        var map = _cfg.Theme.CustomJobColors ??= new();
+                        cur.W = 1f;
+                        map[jobId] = cur;
+                        JobPalette.Sync(_cfg.Theme);
+                        ConfigSanitizer.Bump();
+                        changed = true;
+                    }
+                    if (ImGui.IsItemHovered())
+                    {
+                        int r = Math.Clamp((int)MathF.Round(cur.X * 255f), 0, 255);
+                        int gr = Math.Clamp((int)MathF.Round(cur.Y * 255f), 0, 255);
+                        int b = Math.Clamp((int)MathF.Round(cur.Z * 255f), 0, 255);
+                        string state = isCustom ? "(已自定义)" : "(默认标准色)";
+                        ImGui.SetTooltip($"{label}  #{r:X2}{gr:X2}{b:X2} {state}\n左键拾色 · 右键调色菜单 · 拖放复制到其他职业 · 中键恢复默认");
+                    }
+                    if (isCustom && ImGui.IsItemClicked(ImGuiMouseButton.Middle))
+                    {
+                        _cfg.Theme.CustomJobColors!.Remove(jobId);
+                        if (_cfg.Theme.CustomJobColors.Count == 0) _cfg.Theme.CustomJobColors = null;
+                        JobPalette.Sync(_cfg.Theme);
+                        ConfigSanitizer.Bump();
+                        changed = true;
+                    }
+                    ImGui.SameLine(0f, 6f);
+                    ImGui.TextColored(JobPalette.PreviewReadable(cur), label);
+                }
+                ImGui.EndTable();
+            }
+        }
+
+        ImGui.Spacing();
+        ImGui.TextDisabled("生效范围：小队列表、玩家/目标/焦点血条、人物咏唱条与友方头顶名牌。");
+        ImGui.TextDisabled("基础职业自动跟随对应特职颜色，暗黑血条文字自动提亮；配色随预设与 FELVUI1: 分享码保存。");
     }
 
     private void DrawPresetManagementPage()

@@ -20,6 +20,7 @@ public bool DarkModeHealth, ApplyBorderThicknessOnPreset = true, UseModernSettin
 public Vector4 DarkHealthFillColor = V(.165f, .178f, .205f);
 public float DefaultBorderThickness = 1f;
 public CastFontChoice DefaultNameFont, DefaultNumberFont = CastFontChoice.MiedingerMed;
+[JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace, NullValueHandling = NullValueHandling.Ignore)] public Dictionary<int, Vector4>? CustomJobColors;
 }
 public sealed class Configuration : IPluginConfiguration
 {
@@ -47,7 +48,7 @@ Smooth, Flat, Glossy, Minimalist, LeadingSheen, GlassFrost, SilkBevel, TechStrip
 }
 public enum JobColorScheme
 {
-Standard, NordicSoft
+Standard, NordicSoft, Custom
 }
 public enum JobIconStyle
 {
@@ -80,7 +81,7 @@ public PresetPayload Data = new();
 public sealed class PresetShareEnvelope
 {
 public int FormatVersion = 1;
-public string PluginVersion = "2.1.1", Name = "未命名预设", Description = "";
+public string PluginVersion = "2.1.2", Name = "未命名预设", Description = "";
 public DateTime CreatedAtUtc = DateTime.UtcNow;
 public PresetScopeMask Scope = PresetScopeMask.All;
 public PresetPayload Payload = new();
@@ -187,16 +188,31 @@ public static void Sanitize(Configuration c)
 Ensure(c);
 if (string.IsNullOrWhiteSpace(c.ActivePresetName)) c.ActivePresetName = "默认预设";
 foreach (var f in Cf) Clean(f.GetValue(c)!);
+CleanJobColors(c.Theme);
 c.PlayerCastBar.ChannelingStatusIds = Dedup(c.PlayerCastBar.ChannelingStatusIds ?? PlayerCastBarConfig.CreateDefaultChannelingStatuses());
 foreach (var u in new[] { c.PlayerFrame, c.TargetFrame, c.FocusFrame }) u.ThresholdTickPercents = DedupTicks(u.ThresholdTickPercents);
 foreach (var p in c.Presets)
 {
 if (p?.Data == null) continue;
 foreach (var pf in PresetManager.Pf) if (pf.GetValue(p.Data) is CfgBase cb) Clean(cb);
+CleanJobColors(p.Data.Theme);
 if (p.Data.PlayerCastBar != null) p.Data.PlayerCastBar.ChannelingStatusIds = Dedup(p.Data.PlayerCastBar.ChannelingStatusIds);
 foreach (var u in new[] { p.Data.PlayerFrame, p.Data.TargetFrame, p.Data.FocusFrame }) if (u != null) u.ThresholdTickPercents = DedupTicks(u.ThresholdTickPercents);
 }
 Bump();
+}
+private static void CleanJobColors(GlobalThemeConfig? t)
+{
+if (t?.CustomJobColors == null) return;
+var cleaned = new Dictionary<int, Vector4>(t.CustomJobColors.Count);
+foreach (var (k, v) in t.CustomJobColors)
+{
+if ((uint)k >= 43u) continue;
+var cv = Fmt.Vec4(v, JobPalette.DefaultColor((uint)k));
+cv.W = 1f;
+cleaned[k] = cv;
+}
+t.CustomJobColors = cleaned.Count > 0 ? cleaned : null;
 }
 private static List<uint> Dedup(List<uint>? src)
 {

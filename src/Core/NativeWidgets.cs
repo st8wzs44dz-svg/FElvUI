@@ -143,13 +143,13 @@ public SIcon(NodeBase p, bool ct = true)
 {
 N = new()
 {
-FitTexture = true, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false
+ImageNodeFlags = 0, WrapMode = WrapMode.Stretch, Color = Vector4.One, IsVisible = false
 };
 NodeSync.AddNoCol(N, p, ct);
 _col = !ct;
 }
 public Vector2 ActualSize => N.ActualTextureSize;
-public bool PendingCrop => _v && _id != 0 && _crId != _id;
+public bool PendingCrop => _v && _id != 0 && (_id == uint.MaxValue ? _crId == 0 : _crId != _id);
 public void Vis(bool v)
 {
 if (_v != v)
@@ -185,12 +185,18 @@ if (_id != id)
 {
 _id = id;
 _crId = 0;
+N.ImageNodeFlags = 0;
+N.WrapMode = WrapMode.Stretch;
+N.TextureCoordinates = Vector2.Zero;
+N.TextureSize = Vector2.Zero;
 N.LoadIcon(id);
 }
 float ap = w / MathF.Max(1, h);
 if (_crId == id && MathF.Abs(_cr - crop) <= .002f && (!sq || MathF.Abs(_ap - ap) <= .006f)) return;
 var a = N.ActualTextureSize;
 if (a.X < 8 || a.Y < 8) return;
+N.ImageNodeFlags = 0;
+N.WrapMode = WrapMode.Stretch;
 if (crop <= .001f && !sq)
 {
 N.TextureCoordinates = Vector2.Zero;
@@ -225,12 +231,18 @@ if (_id != uint.MaxValue)
 {
 _id = uint.MaxValue;
 _crId = 0;
+N.ImageNodeFlags = 0;
+N.WrapMode = WrapMode.Stretch;
+N.TextureCoordinates = Vector2.Zero;
+N.TextureSize = Vector2.Zero;
 N.LoadTexture(path, resolveTheme: false);
 }
-uint key = (uint)u | ((uint)v << 10);
+uint key = 1u | ((uint)u << 1) | ((uint)v << 12);
 if (_crId == key) return;
 var a = N.ActualTextureSize;
 if (a.X < 64 || a.Y < 64) return;
+N.ImageNodeFlags = 0;
+N.WrapMode = WrapMode.Stretch;
 N.TextureCoordinates = new(MathF.Round(u * a.X / 128), MathF.Round(v * a.Y / 168));
 N.TextureSize = new(MathF.Round(uw * a.X / 128), MathF.Round(vh * a.Y / 168));
 _crId = key;
