@@ -13,6 +13,246 @@ using FElvUI.Modules.UnitFrames;
 
 namespace FElvUI.Ui;
 
+internal static class SettingsUiKit
+{
+    private static readonly string[] FontLabels = PlayerCastBarConfig.FontChoiceLabels;
+    private static readonly string[] StatusTimerPosLabels = ["图标内底部", "图标正中", "图标下方", "图标内顶部"];
+    private static readonly string[] StatusStackPosLabels = ["右上角", "左上角", "右下角", "左下角"];
+
+    public static bool DrawOffsetXY(string id, string labelPrefix, ref float ox, ref float oy, float min = -240f, float max = 240f, float speed = 0.5f)
+    {
+        bool c = false;
+        ImGui.PushID(id);
+        ImGui.SetNextItemWidth(200f);
+        if (UiWidgets.DragFloat($"{labelPrefix} X 偏移", ref ox, speed, min, max, "%.0f px")) c = true;
+        if (MathF.Abs(ox) > 0.01f || MathF.Abs(oy) > 0.01f)
+        {
+            ImGui.SameLine();
+            if (ImGui.SmallButton("归零"))
+            {
+                ox = 0f;
+                oy = 0f;
+                c = true;
+            }
+        }
+        ImGui.SetNextItemWidth(200f);
+        if (UiWidgets.DragFloat($"{labelPrefix} Y 偏移", ref oy, speed, min, max, "%.0f px")) c = true;
+        ImGui.PopID();
+        return c;
+    }
+
+    public static bool DrawTextFreedomBlock(
+        string id,
+        string header,
+        ref FrameAnchor anchor,
+        ref TextAlignMode align,
+        ref TextEffectStyle effect,
+        ref float ox,
+        ref float oy,
+        float oxMin = -240f,
+        float oxMax = 240f,
+        float oyMin = -120f,
+        float oyMax = 120f,
+        bool defaultOpen = false)
+    {
+        bool c = false;
+        ImGui.PushID(id);
+        var flags = defaultOpen ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None;
+        if (ImGui.TreeNodeEx(header, flags))
+        {
+            int a = (int)anchor;
+            ImGui.SetNextItemWidth(210f);
+            if (ImGui.Combo("位置锚点", ref a, Fmt.FrameAnchorLabels, Fmt.FrameAnchorLabels.Length))
+            {
+                anchor = (FrameAnchor)a;
+                c = true;
+            }
+            int al = (int)align;
+            ImGui.SetNextItemWidth(160f);
+            if (ImGui.Combo("对齐方式", ref al, Fmt.TextAlignLabels, Fmt.TextAlignLabels.Length))
+            {
+                align = (TextAlignMode)al;
+                c = true;
+            }
+            int fx = (int)effect;
+            ImGui.SetNextItemWidth(180f);
+            if (ImGui.Combo("文字特效", ref fx, Fmt.TextEffectLabels, Fmt.TextEffectLabels.Length))
+            {
+                effect = (TextEffectStyle)fx;
+                c = true;
+            }
+            c |= DrawOffsetXY("off", "位置", ref ox, ref oy, MathF.Min(oxMin, oyMin), MathF.Max(oxMax, oyMax));
+            ImGui.TreePop();
+        }
+        ImGui.PopID();
+        return c;
+    }
+
+    public static bool DrawMiniCastFreedomBlock(
+        string id,
+        ref float barOx,
+        ref float barOy,
+        ref CastFontChoice nameFont,
+        ref CastFontChoice timeFont,
+        ref Vector4 textColor,
+        ref Vector4 timeColor,
+        ref Vector4 outlineColor,
+        ref TextEffectStyle effect,
+        ref float nameOx,
+        ref float nameOy,
+        ref float timeOx,
+        ref float timeOy,
+        ref float textPadX,
+        ref float iconCrop,
+        ref float iconGap,
+        ref bool iconOnRight,
+        bool showTime,
+        bool showInlineIconControls = true)
+    {
+        bool c = false;
+        ImGui.PushID(id);
+        if (ImGui.TreeNodeEx("咏唱条位置与文字精细排版", ImGuiTreeNodeFlags.None))
+        {
+            c |= DrawOffsetXY("bar", "条体", ref barOx, ref barOy, -240f, 240f);
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("文字内边距 (px)", ref textPadX, 0f, 24f, "%.0f")) c = true;
+            if (showInlineIconControls)
+            {
+                if (ImGui.Checkbox("技能图标放在右侧", ref iconOnRight)) c = true;
+                ImGui.SetNextItemWidth(190f);
+                if (UiWidgets.SliderFloat("图标间距 (px)", ref iconGap, 0f, 16f, "%.0f")) c = true;
+                float cropPct = iconCrop * 100f;
+                ImGui.SetNextItemWidth(190f);
+                if (UiWidgets.SliderFloat("图标裁切 (%)", ref cropPct, 0f, 25f, "%.1f%%"))
+                {
+                    iconCrop = cropPct * 0.01f;
+                    c = true;
+                }
+            }
+            ImGui.Separator();
+            int nf = (int)nameFont;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.Combo("技能名字体", ref nf, FontLabels, FontLabels.Length)) { nameFont = (CastFontChoice)nf; c = true; }
+            if (ImGui.ColorEdit4("技能名颜色", ref textColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+            int fx = (int)effect;
+            ImGui.SetNextItemWidth(180f);
+            if (ImGui.Combo("文字特效", ref fx, Fmt.TextEffectLabels, Fmt.TextEffectLabels.Length)) { effect = (TextEffectStyle)fx; c = true; }
+            if (ImGui.ColorEdit4("文字描边色", ref outlineColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+            c |= DrawOffsetXY("nm", "技能名", ref nameOx, ref nameOy, -160f, 160f);
+            if (showTime)
+            {
+                ImGui.Separator();
+                int tf = (int)timeFont;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("时间字体", ref tf, FontLabels, FontLabels.Length)) { timeFont = (CastFontChoice)tf; c = true; }
+                if (ImGui.ColorEdit4("时间颜色", ref timeColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+                c |= DrawOffsetXY("tm", "时间", ref timeOx, ref timeOy, -160f, 160f);
+            }
+            ImGui.TreePop();
+        }
+        ImGui.PopID();
+        return c;
+    }
+
+    public static bool DrawStatusFreedomBlock(
+        string id,
+        ref float stripOx,
+        ref float stripOy,
+        ref float iconCrop,
+        bool showTimers,
+        ref CastFontChoice timerFont,
+        ref int timerFontSize,
+        ref PartyStatusTimerPosition timerPos,
+        ref float timerOx,
+        ref float timerOy,
+        ref float timerDec,
+        ref Vector4 timerColor,
+        ref Vector4 timerOutlineColor,
+        ref TextEffectStyle timerEffect,
+        ref bool timerWarn,
+        ref float timerWarnThr,
+        ref Vector4 timerWarnColor,
+        ref bool showStacks,
+        ref CastFontChoice stackFont,
+        ref int stackFontSize,
+        ref PartyStatusStackPosition stackPos,
+        ref float stackOx,
+        ref float stackOy,
+        ref Vector4 stackColor,
+        ref Vector4 stackOutlineColor,
+        ref TextEffectStyle stackEffect)
+    {
+        bool c = false;
+        ImGui.PushID(id);
+        ImGui.Separator();
+        c |= DrawOffsetXY("strip", "图标条整体", ref stripOx, ref stripOy, -200f, 200f);
+        float cropPct = iconCrop * 100f;
+        ImGui.SetNextItemWidth(190f);
+        if (UiWidgets.SliderFloat("方框图标裁切 (%)", ref cropPct, 0f, 25f, "%.1f%%"))
+        {
+            iconCrop = cropPct * 0.01f;
+            c = true;
+        }
+        if (showTimers)
+        {
+            ImGui.Separator();
+            if (ImGui.TreeNodeEx("倒计时文字自定义", ImGuiTreeNodeFlags.DefaultOpen))
+            {
+                int tFont = (int)timerFont;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("倒计时字体", ref tFont, FontLabels, FontLabels.Length)) { timerFont = (CastFontChoice)tFont; c = true; }
+                int tSize = timerFontSize > 0 ? timerFontSize : 9;
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderInt("倒计时字号", ref tSize, 6, 32)) { timerFontSize = tSize; c = true; }
+                int tPos = (int)timerPos;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("倒计时位置", ref tPos, StatusTimerPosLabels, StatusTimerPosLabels.Length)) { timerPos = (PartyStatusTimerPosition)tPos; c = true; }
+                int tFx = (int)timerEffect;
+                ImGui.SetNextItemWidth(180f);
+                if (ImGui.Combo("倒计时特效", ref tFx, Fmt.TextEffectLabels, Fmt.TextEffectLabels.Length)) { timerEffect = (TextEffectStyle)tFx; c = true; }
+                c |= DrawOffsetXY("tm", "倒计时", ref timerOx, ref timerOy, -40f, 40f);
+                ImGui.SetNextItemWidth(190f);
+                if (UiWidgets.SliderFloat("小数显示阈值 (秒, 0=仅整数)", ref timerDec, 0f, 30f, "%.0f")) c = true;
+                if (ImGui.ColorEdit4("倒计时颜色", ref timerColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+                if (ImGui.ColorEdit4("倒计时描边色", ref timerOutlineColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+                if (ImGui.Checkbox("临近结束变色提醒", ref timerWarn)) c = true;
+                if (timerWarn)
+                {
+                    ImGui.SetNextItemWidth(180f);
+                    if (UiWidgets.SliderFloat("提醒阈值 (秒)", ref timerWarnThr, 1f, 15f, "%.0f")) c = true;
+                    if (ImGui.ColorEdit4("提醒颜色", ref timerWarnColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+                }
+                ImGui.TreePop();
+            }
+        }
+        if (showStacks)
+        {
+            ImGui.Separator();
+            if (ImGui.TreeNodeEx("层数角标自定义", ImGuiTreeNodeFlags.DefaultOpen))
+            {
+                int sFont = (int)stackFont;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("层数字体", ref sFont, FontLabels, FontLabels.Length)) { stackFont = (CastFontChoice)sFont; c = true; }
+                int sSize = stackFontSize > 0 ? stackFontSize : 8;
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderInt("层数字号", ref sSize, 6, 28)) { stackFontSize = sSize; c = true; }
+                int sPos = (int)stackPos;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("层数位置", ref sPos, StatusStackPosLabels, StatusStackPosLabels.Length)) { stackPos = (PartyStatusStackPosition)sPos; c = true; }
+                int sFx = (int)stackEffect;
+                ImGui.SetNextItemWidth(180f);
+                if (ImGui.Combo("层数特效", ref sFx, Fmt.TextEffectLabels, Fmt.TextEffectLabels.Length)) { stackEffect = (TextEffectStyle)sFx; c = true; }
+                c |= DrawOffsetXY("sk", "层数", ref stackOx, ref stackOy, -40f, 40f);
+                if (ImGui.ColorEdit4("层数颜色", ref stackColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+                if (ImGui.ColorEdit4("层数描边色", ref stackOutlineColor, ImGuiColorEditFlags.AlphaBar)) c = true;
+                ImGui.TreePop();
+            }
+        }
+        ImGui.PopID();
+        return c;
+    }
+}
+
 internal static class PlayerCastBarSettingsUi
 {
     private static readonly string[] FontLabels = PlayerCastBarConfig.FontChoiceLabels;
@@ -134,19 +374,21 @@ internal static class PlayerCastBarSettingsUi
         if (_cfg.IconPosition != CastIconPosition.Hidden)
         {
             float iconGap = _cfg.IconGap;
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.SliderFloat("图标间距 (0=共用边框)", ref iconGap, 0f, 12f, "%.0f px")) { _cfg.IconGap = iconGap; c = true; }
+            ImGui.SetNextItemWidth(210f);
+            if (UiWidgets.SliderFloat("图标间距 (0=共用边框)", ref iconGap, 0f, 24f, "%.0f px")) { _cfg.IconGap = iconGap; c = true; }
 
-            if (_cfg.IconGap > 0f)
-            {
-                float iconSize = _cfg.IconSize;
-                ImGui.SetNextItemWidth(220f);
-                if (UiWidgets.SliderFloat("独立图标尺寸 (0=自动)", ref iconSize, 0f, 72f, "%.0f px")) { _cfg.IconSize = iconSize; c = true; }
-            }
+            float iconSize = _cfg.IconSize;
+            ImGui.SetNextItemWidth(210f);
+            if (UiWidgets.SliderFloat("图标尺寸 (0=自动)", ref iconSize, 0f, 72f, "%.0f px")) { _cfg.IconSize = iconSize; c = true; }
+
+            bool iconBorder = _cfg.IconShowBorder;
+            if (ImGui.Checkbox("显示独立图标边框", ref iconBorder)) { _cfg.IconShowBorder = iconBorder; c = true; }
 
             float iconCrop = _cfg.IconCrop * 100f;
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.SliderFloat("裁切原版亮边 (%)", ref iconCrop, 0f, 16f, "%.1f%%")) { _cfg.IconCrop = iconCrop * 0.01f; c = true; }
+            ImGui.SetNextItemWidth(210f);
+            if (UiWidgets.SliderFloat("裁切原版亮边 (%)", ref iconCrop, 0f, 25f, "%.1f%%")) { _cfg.IconCrop = iconCrop * 0.01f; c = true; }
+
+            c |= SettingsUiKit.DrawOffsetXY("pcb_ic", "图标", ref _cfg.IconOffsetX, ref _cfg.IconOffsetY, -120f, 120f);
 
             bool hideMissing = _cfg.HideIconWhenMissing;
             if (ImGui.Checkbox("无图标交互读条时自动收起图标位", ref hideMissing)) { _cfg.HideIconWhenMissing = hideMissing; c = true; }
@@ -277,9 +519,15 @@ internal static class PlayerCastBarSettingsUi
         {
             Vector4 latTxtCol = _cfg.LatencyTextColor;
             if (ImGui.ColorEdit4("延迟文字颜色", ref latTxtCol)) { _cfg.LatencyTextColor = latTxtCol; c = true; }
+            Vector4 latOutCol = _cfg.LatencyTextOutlineColor;
+            if (ImGui.ColorEdit4("延迟文字描边色", ref latOutCol)) { _cfg.LatencyTextOutlineColor = latOutCol; c = true; }
+            int latFont = (int)_cfg.LatencyTextFont;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.Combo("延迟文字字体", ref latFont, FontLabels, FontLabels.Length)) { _cfg.LatencyTextFont = (CastFontChoice)latFont; c = true; }
             int latFs = _cfg.LatencyFontSize;
             ImGui.SetNextItemWidth(160f);
             if (UiWidgets.SliderInt("延迟文字字号", ref latFs, 6, 32)) { _cfg.LatencyFontSize = latFs; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("pcb_lat", "延迟文字定位与偏移", ref _cfg.LatencyTextAnchor, ref _cfg.LatencyTextAlign, ref _cfg.LatencyTextEffect, ref _cfg.LatencyTextOffsetX, ref _cfg.LatencyTextOffsetY);
         }
 
         return c;
@@ -289,13 +537,18 @@ internal static class PlayerCastBarSettingsUi
     {
         bool c = false;
 
+        float textPad = _cfg.TextPaddingX;
+        ImGui.SetNextItemWidth(190f);
+        if (UiWidgets.SliderFloat("条内文字左右边距 (px)", ref textPad, 0f, 32f, "%.0f")) { _cfg.TextPaddingX = textPad; c = true; }
+        ImGui.Separator();
+
         ImGui.TextUnformatted("技能名称");
         bool showName = _cfg.ShowSpellName;
         if (ImGui.Checkbox("显示技能名称", ref showName)) { _cfg.ShowSpellName = showName; c = true; }
         if (_cfg.ShowSpellName)
         {
             int nf = (int)_cfg.SpellNameFont;
-            ImGui.SetNextItemWidth(240f);
+            ImGui.SetNextItemWidth(220f);
             if (ImGui.Combo("技能名字体", ref nf, FontLabels, FontLabels.Length)) { _cfg.SpellNameFont = (CastFontChoice)nf; c = true; }
 
             int nfs = _cfg.SpellNameFontSize;
@@ -308,11 +561,7 @@ internal static class PlayerCastBarSettingsUi
             Vector4 noc = _cfg.SpellNameOutlineColor;
             if (ImGui.ColorEdit4("技能名描边色", ref noc)) { _cfg.SpellNameOutlineColor = noc; c = true; }
 
-            float ox = _cfg.SpellNameOffsetX, oy = _cfg.SpellNameOffsetY;
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("技能名 X 偏移", ref ox, 0.5f, -40f, 40f, "%.0f")) { _cfg.SpellNameOffsetX = ox; c = true; }
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("技能名 Y 偏移", ref oy, 0.5f, -20f, 20f, "%.0f")) { _cfg.SpellNameOffsetY = oy; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("pcb_nm", "技能名锚点 / 对齐 / 偏移", ref _cfg.SpellNameAnchor, ref _cfg.SpellNameAlign, ref _cfg.SpellNameEffect, ref _cfg.SpellNameOffsetX, ref _cfg.SpellNameOffsetY, -240f, 240f, -120f, 120f, true);
         }
 
         ImGui.Separator();
@@ -322,7 +571,7 @@ internal static class PlayerCastBarSettingsUi
         if (_cfg.ShowCastTime)
         {
             int tf = (int)_cfg.TimeFormat;
-            ImGui.SetNextItemWidth(240f);
+            ImGui.SetNextItemWidth(220f);
             if (ImGui.Combo("时间格式", ref tf, TimeFormatLabels, TimeFormatLabels.Length)) { _cfg.TimeFormat = (CastTimeFormat)tf; c = true; }
 
             if (_cfg.TimeFormat != CastTimeFormat.Percent)
@@ -333,7 +582,7 @@ internal static class PlayerCastBarSettingsUi
             }
 
             int tfFont = (int)_cfg.CastTimeFont;
-            ImGui.SetNextItemWidth(240f);
+            ImGui.SetNextItemWidth(220f);
             if (ImGui.Combo("时间字体", ref tfFont, FontLabels, FontLabels.Length)) { _cfg.CastTimeFont = (CastFontChoice)tfFont; c = true; }
 
             int tfs = _cfg.CastTimeFontSize;
@@ -346,11 +595,7 @@ internal static class PlayerCastBarSettingsUi
             Vector4 toc = _cfg.CastTimeOutlineColor;
             if (ImGui.ColorEdit4("时间描边色", ref toc)) { _cfg.CastTimeOutlineColor = toc; c = true; }
 
-            float ox = _cfg.CastTimeOffsetX, oy = _cfg.CastTimeOffsetY;
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("时间 X 偏移", ref ox, 0.5f, -40f, 40f, "%.0f")) { _cfg.CastTimeOffsetX = ox; c = true; }
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("时间 Y 偏移", ref oy, 0.5f, -20f, 20f, "%.0f")) { _cfg.CastTimeOffsetY = oy; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("pcb_tm", "时间锚点 / 对齐 / 偏移", ref _cfg.CastTimeAnchor, ref _cfg.CastTimeAlign, ref _cfg.CastTimeEffect, ref _cfg.CastTimeOffsetX, ref _cfg.CastTimeOffsetY, -240f, 240f, -120f, 120f, true);
         }
 
         return c;
@@ -535,8 +780,20 @@ internal static class TargetCastBarSettingsUi
         if (ImGui.Checkbox("跳过自己目标", ref skipSelf)) { _cfg.SkipSelfTarget = skipSelf; c = true; }
         bool showTarget = _cfg.ShowCastTarget;
         if (ImGui.Checkbox("标注技能指向目标", ref showTarget)) { _cfg.ShowCastTarget = showTarget; c = true; }
+        if (_cfg.ShowCastTarget)
+        {
+            string sep = _cfg.CastTargetSeparator ?? " → ";
+            ImGui.SetNextItemWidth(140f);
+            if (ImGui.InputText("指向分隔符", ref sep, 16)) { _cfg.CastTargetSeparator = sep; c = true; }
+        }
         bool showTag = _cfg.ShowInterruptibleTag;
         if (ImGui.Checkbox("可打断技能显示标识", ref showTag)) { _cfg.ShowInterruptibleTag = showTag; c = true; }
+        if (_cfg.ShowInterruptibleTag)
+        {
+            string tag = _cfg.InterruptibleTagText ?? "[可打断]";
+            ImGui.SetNextItemWidth(160f);
+            if (ImGui.InputText("可打断标识文字", ref tag, 24)) { _cfg.InterruptibleTagText = tag; c = true; }
+        }
 
         return c;
     }
@@ -570,17 +827,17 @@ internal static class TargetCastBarSettingsUi
         if (_cfg.IconPosition != CastIconPosition.Hidden)
         {
             float gap = _cfg.IconGap;
-            ImGui.SetNextItemWidth(180f);
-            if (UiWidgets.SliderFloat("图标间距 (0=一体拼接)", ref gap, 0f, 20f, "%.0f px")) { _cfg.IconGap = gap; c = true; }
-            if (_cfg.IconGap > 0f)
-            {
-                float isz = _cfg.IconSize;
-                ImGui.SetNextItemWidth(180f);
-                if (UiWidgets.SliderFloat("分离图标大小 (0=跟随条高)", ref isz, 0f, 64f, "%.0f px")) { _cfg.IconSize = isz; c = true; }
-            }
+            ImGui.SetNextItemWidth(210f);
+            if (UiWidgets.SliderFloat("图标间距 (0=一体拼接)", ref gap, 0f, 24f, "%.0f px")) { _cfg.IconGap = gap; c = true; }
+            float isz = _cfg.IconSize;
+            ImGui.SetNextItemWidth(210f);
+            if (UiWidgets.SliderFloat("图标尺寸 (0=自动)", ref isz, 0f, 72f, "%.0f px")) { _cfg.IconSize = isz; c = true; }
+            bool iconBorder = _cfg.IconShowBorder;
+            if (ImGui.Checkbox("显示独立图标边框", ref iconBorder)) { _cfg.IconShowBorder = iconBorder; c = true; }
             float crop = _cfg.IconCrop;
-            ImGui.SetNextItemWidth(180f);
-            if (UiWidgets.SliderFloat("图标边缘裁切", ref crop, 0f, 0.20f, "%.2f")) { _cfg.IconCrop = crop; c = true; }
+            ImGui.SetNextItemWidth(210f);
+            if (UiWidgets.SliderFloat("图标边缘裁切", ref crop, 0f, 0.25f, "%.2f")) { _cfg.IconCrop = crop; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("tcb_ic", "图标", ref _cfg.IconOffsetX, ref _cfg.IconOffsetY, -120f, 120f);
             bool hideMissing = _cfg.HideIconWhenMissing;
             if (ImGui.Checkbox("无图标时自动隐藏图标槽", ref hideMissing)) { _cfg.HideIconWhenMissing = hideMissing; c = true; }
         }
@@ -610,6 +867,12 @@ internal static class TargetCastBarSettingsUi
         if (ImGui.ColorEdit4("可打断读条色", ref ic, ImGuiColorEditFlags.AlphaBar)) { _cfg.InterruptibleCastColor = ic; c = true; }
         bool pulse = _cfg.InterruptiblePulseAlert;
         if (ImGui.Checkbox("可打断技能外框呼吸闪烁", ref pulse)) { _cfg.InterruptiblePulseAlert = pulse; c = true; }
+        if (_cfg.InterruptiblePulseAlert)
+        {
+            float gs = _cfg.InterruptibleGlowSize;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("外发光厚度 (px)", ref gs, 1f, 8f, "%.0f")) { _cfg.InterruptibleGlowSize = gs; c = true; }
+        }
         Vector4 fc = _cfg.FriendlyCastColor;
         if (ImGui.ColorEdit4("友方读条色", ref fc, ImGuiColorEditFlags.AlphaBar)) { _cfg.FriendlyCastColor = fc; c = true; }
         Vector4 intCol = _cfg.InterruptedColor;
@@ -643,13 +906,18 @@ internal static class TargetCastBarSettingsUi
     {
         bool c = false;
 
+        float textPad = _cfg.TextPaddingX;
+        ImGui.SetNextItemWidth(190f);
+        if (UiWidgets.SliderFloat("条内文字左右边距 (px)", ref textPad, 0f, 32f, "%.0f")) { _cfg.TextPaddingX = textPad; c = true; }
+        ImGui.Separator();
+
         ImGui.TextUnformatted("技能名称");
         bool showName = _cfg.ShowSpellName;
         if (ImGui.Checkbox("显示技能名称", ref showName)) { _cfg.ShowSpellName = showName; c = true; }
         if (_cfg.ShowSpellName)
         {
             int nf = (int)_cfg.SpellNameFont;
-            ImGui.SetNextItemWidth(260f);
+            ImGui.SetNextItemWidth(220f);
             if (ImGui.Combo("技能名字体", ref nf, FontLabels, FontLabels.Length)) { _cfg.SpellNameFont = (CastFontChoice)nf; c = true; }
             int nfs = _cfg.SpellNameFontSize;
             ImGui.SetNextItemWidth(180f);
@@ -658,11 +926,7 @@ internal static class TargetCastBarSettingsUi
             if (ImGui.ColorEdit4("技能名颜色", ref nc, ImGuiColorEditFlags.AlphaBar)) { _cfg.SpellNameColor = nc; c = true; }
             Vector4 noc = _cfg.SpellNameOutlineColor;
             if (ImGui.ColorEdit4("技能名描边色", ref noc, ImGuiColorEditFlags.AlphaBar)) { _cfg.SpellNameOutlineColor = noc; c = true; }
-            float ox = _cfg.SpellNameOffsetX, oy = _cfg.SpellNameOffsetY;
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("技能名 X 偏移", ref ox, 0.5f, -40f, 40f, "%.0f")) { _cfg.SpellNameOffsetX = ox; c = true; }
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("技能名 Y 偏移", ref oy, 0.5f, -20f, 20f, "%.0f")) { _cfg.SpellNameOffsetY = oy; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("tcb_nm", "技能名锚点 / 对齐 / 偏移", ref _cfg.SpellNameAnchor, ref _cfg.SpellNameAlign, ref _cfg.SpellNameEffect, ref _cfg.SpellNameOffsetX, ref _cfg.SpellNameOffsetY, -240f, 240f, -120f, 120f, true);
         }
 
         ImGui.Separator();
@@ -672,7 +936,7 @@ internal static class TargetCastBarSettingsUi
         if (_cfg.ShowCastTime)
         {
             int tf = (int)_cfg.TimeFormat;
-            ImGui.SetNextItemWidth(260f);
+            ImGui.SetNextItemWidth(220f);
             if (ImGui.Combo("时间格式", ref tf, TimeFormatLabels, TimeFormatLabels.Length)) { _cfg.TimeFormat = (CastTimeFormat)tf; c = true; }
             if (_cfg.TimeFormat != CastTimeFormat.Percent)
             {
@@ -681,7 +945,7 @@ internal static class TargetCastBarSettingsUi
                 if (UiWidgets.SliderInt("小数位数", ref dec, 0, 2)) { _cfg.TimeDecimals = dec; c = true; }
             }
             int tfFont = (int)_cfg.CastTimeFont;
-            ImGui.SetNextItemWidth(260f);
+            ImGui.SetNextItemWidth(220f);
             if (ImGui.Combo("时间字体", ref tfFont, FontLabels, FontLabels.Length)) { _cfg.CastTimeFont = (CastFontChoice)tfFont; c = true; }
             int tfs = _cfg.CastTimeFontSize;
             ImGui.SetNextItemWidth(180f);
@@ -690,11 +954,7 @@ internal static class TargetCastBarSettingsUi
             if (ImGui.ColorEdit4("时间颜色", ref tc, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastTimeColor = tc; c = true; }
             Vector4 toc = _cfg.CastTimeOutlineColor;
             if (ImGui.ColorEdit4("时间描边色", ref toc, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastTimeOutlineColor = toc; c = true; }
-            float ox = _cfg.CastTimeOffsetX, oy = _cfg.CastTimeOffsetY;
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("时间 X 偏移", ref ox, 0.5f, -40f, 40f, "%.0f")) { _cfg.CastTimeOffsetX = ox; c = true; }
-            ImGui.SetNextItemWidth(220f);
-            if (UiWidgets.DragFloat("时间 Y 偏移", ref oy, 0.5f, -20f, 20f, "%.0f")) { _cfg.CastTimeOffsetY = oy; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("tcb_tm", "时间锚点 / 对齐 / 偏移", ref _cfg.CastTimeAnchor, ref _cfg.CastTimeAlign, ref _cfg.CastTimeEffect, ref _cfg.CastTimeOffsetX, ref _cfg.CastTimeOffsetY, -240f, 240f, -120f, 120f, true);
         }
 
         return c;
@@ -707,6 +967,7 @@ internal static class UnitFrameSettingsUi
     private static readonly string[] FontLabels = PlayerCastBarConfig.FontChoiceLabels;
     private static string ResolveVanillaAddonName(UnitFrameKind kind, UnitFrameConfig cfg) => kind switch
     {
+        UnitFrameKind.TargetOfTarget => "",
         UnitFrameKind.FocusTarget => "_FocusTargetInfo",
         UnitFrameKind.Target => cfg.TargetAnchorMode switch
         {
@@ -782,11 +1043,20 @@ internal static class UnitFrameSettingsUi
     {
         bool c = false;
 
-        bool hideVanilla = _cfg.HideVanillaHud;
-        if (ImGui.Checkbox("隐藏原版框体", ref hideVanilla)) { _cfg.HideVanillaHud = hideVanilla; c = true; }
+        if (_kind != UnitFrameKind.TargetOfTarget)
+        {
+            bool hideVanilla = _cfg.HideVanillaHud;
+            if (ImGui.Checkbox("隐藏原版框体", ref hideVanilla)) { _cfg.HideVanillaHud = hideVanilla; c = true; }
+        }
 
         bool showOoc = _cfg.ShowOutOfCombat;
         if (ImGui.Checkbox("脱战时依然显示", ref showOoc)) { _cfg.ShowOutOfCombat = showOoc; c = true; }
+
+        if (_kind == UnitFrameKind.TargetOfTarget)
+        {
+            bool hideSelf = _cfg.HideWhenTargetIsSelf;
+            if (ImGui.Checkbox("目标的目标是自己时隐藏", ref hideSelf)) { _cfg.HideWhenTargetIsSelf = hideSelf; c = true; }
+        }
 
         if (_kind == UnitFrameKind.Target)
         {
@@ -805,22 +1075,30 @@ internal static class UnitFrameSettingsUi
 
         bool followScale = _cfg.FollowVanillaHudScale;
         if (ImGui.Checkbox("跟随游戏界面缩放", ref followScale)) { _cfg.FollowVanillaHudScale = followScale; c = true; }
-        ImGui.SameLine();
-        if (ImGui.SmallButton("对齐到原版位置"))
+        if (_kind != UnitFrameKind.TargetOfTarget)
         {
-            if (VanillaHudAnchor.TryReadVanillaNormalizedPosition(ResolveVanillaAddonName(_kind, _cfg), useCenter: true, out float nx, out float ny))
+            ImGui.SameLine();
+            if (ImGui.SmallButton("对齐到原版位置"))
             {
-                _cfg.NormX = nx;
-                _cfg.NormY = ny;
-                _cfg.AnchorToVanillaHud = false;
-                _cfg.HasNormalizedPosition = true;
-                c = true;
+                if (VanillaHudAnchor.TryReadVanillaNormalizedPosition(ResolveVanillaAddonName(_kind, _cfg), useCenter: true, out float nx, out float ny))
+                {
+                    _cfg.NormX = nx;
+                    _cfg.NormY = ny;
+                    _cfg.AnchorToVanillaHud = false;
+                    _cfg.HasNormalizedPosition = true;
+                    c = true;
+                }
             }
         }
         if (_peerCfg != null)
         {
             ImGui.SameLine();
             if (_kind == UnitFrameKind.Target && ImGui.SmallButton("与玩家血条保持一致"))
+            {
+                _cfg.CopyLayoutAndTypographyFrom(_peerCfg);
+                c = true;
+            }
+            else if (_kind == UnitFrameKind.TargetOfTarget && ImGui.SmallButton("与目标血条同步排版"))
             {
                 _cfg.CopyLayoutAndTypographyFrom(_peerCfg);
                 c = true;
@@ -832,17 +1110,82 @@ internal static class UnitFrameSettingsUi
             }
         }
 
-        float pxPct = _cfg.NormX * 100f, pyPct = _cfg.NormY * 100f;
-        ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.DragFloat("水平位置 (%)", ref pxPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormX = pxPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
-        ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.DragFloat("垂直位置 (%)", ref pyPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormY = pyPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
+        if (_kind == UnitFrameKind.TargetOfTarget && _peerCfg != null)
+        {
+            bool anchorTgt = _cfg.AnchorToTargetFrame;
+            if (ImGui.Checkbox("跟随目标血条自动停靠", ref anchorTgt))
+            {
+                if (!anchorTgt && _cfg.AnchorToTargetFrame)
+                {
+                    // Convert current docked center into free NormX/NormY to prevent visual jump
+                    VanillaHudAnchor.Vp(out float vw, out float vh);
+                    float uiSc = VanillaHudAnchor.UiScale();
+                    float scSelf = Math.Clamp((_cfg.FollowVanillaHudScale ? uiSc : 1f) * Fmt.Clamp(_cfg.Scale, .4f, 3f, 1f), .4f, 3f);
+                    float scTgt = Math.Clamp((_peerCfg.FollowVanillaHudScale ? uiSc : 1f) * Fmt.Clamp(_peerCfg.Scale, .4f, 3f, 1f), .4f, 3f);
+                    float pW = MathF.Max(90f, _peerCfg.Width * scTgt), pH = MathF.Max(14f, _peerCfg.Height * scTgt);
+                    float sW = MathF.Max(90f, _cfg.Width * scSelf), sH = MathF.Max(14f, _cfg.Height * scSelf);
+                    float pX = _peerCfg.NormX * vw - pW * .5f, pY = _peerCfg.NormY * vh - pH * .5f;
+                    float gap = _cfg.TotGap * scSelf;
+                    var (bx, by) = _cfg.TotAnchor switch
+                    {
+                        SubBarAnchor.BottomLeft => (pX, pY + pH + gap), SubBarAnchor.TopRight => (pX + pW - sW, pY - sH - gap), SubBarAnchor.TopLeft => (pX, pY - sH - gap), SubBarAnchor.OutsideRight => (pX + pW + gap, pY + (pH - sH) * .5f), SubBarAnchor.OutsideLeft => (pX - sW - gap, pY + (pH - sH) * .5f), _ => (pX + pW - sW, pY + pH + gap)
+                    };
+                    _cfg.NormX = Fmt.Clamp((bx + _cfg.TotOffsetX * scSelf + sW * .5f) / MathF.Max(1f, vw), .01f, .99f, .68f);
+                    _cfg.NormY = Fmt.Clamp((by + _cfg.TotOffsetY * scSelf + sH * .5f) / MathF.Max(1f, vh), .01f, .99f, .725f);
+                    _cfg.HasNormalizedPosition = true;
+                }
+                _cfg.AnchorToTargetFrame = anchorTgt;
+                c = true;
+            }
+            if (_cfg.AnchorToTargetFrame)
+            {
+                int tAnc = (int)_cfg.TotAnchor;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("停靠方位", ref tAnc, Fmt.SubBarAnchorLabels, Fmt.SubBarAnchorLabels.Length)) { _cfg.TotAnchor = (SubBarAnchor)tAnc; c = true; }
+                float tGap = _cfg.TotGap;
+                ImGui.SetNextItemWidth(190f);
+                if (UiWidgets.SliderFloat("与目标间距 (px)", ref tGap, 0f, 36f, "%.0f px")) { _cfg.TotGap = tGap; c = true; }
+                c |= SettingsUiKit.DrawOffsetXY("tot_anc", "相对目标", ref _cfg.TotOffsetX, ref _cfg.TotOffsetY, -400f, 400f);
+                ImGui.TextDisabled("在 /felvui edit 编辑模式中拖动将自动微调相对偏移。");
+            }
+            else
+            {
+                float pxPct = _cfg.NormX * 100f, pyPct = _cfg.NormY * 100f;
+                ImGui.SetNextItemWidth(220f);
+                if (UiWidgets.DragFloat("水平位置 (%)", ref pxPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormX = pxPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
+                ImGui.SetNextItemWidth(220f);
+                if (UiWidgets.DragFloat("垂直位置 (%)", ref pyPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormY = pyPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
+                if (ImGui.SmallButton("对齐到目标下方"))
+                {
+                    _cfg.NormX = _peerCfg.NormX;
+                    _cfg.NormY = Fmt.Clamp(_peerCfg.NormY + 0.045f, .01f, .99f, .725f);
+                    _cfg.HasNormalizedPosition = true;
+                    c = true;
+                }
+                ImGui.SameLine();
+                if (ImGui.SmallButton("对齐到目标右侧"))
+                {
+                    _cfg.NormX = Fmt.Clamp(_peerCfg.NormX + 0.12f, .01f, .99f, .76f);
+                    _cfg.NormY = _peerCfg.NormY;
+                    _cfg.HasNormalizedPosition = true;
+                    c = true;
+                }
+            }
+        }
+        else
+        {
+            float pxPct = _cfg.NormX * 100f, pyPct = _cfg.NormY * 100f;
+            ImGui.SetNextItemWidth(220f);
+            if (UiWidgets.DragFloat("水平位置 (%)", ref pxPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormX = pxPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
+            ImGui.SetNextItemWidth(220f);
+            if (UiWidgets.DragFloat("垂直位置 (%)", ref pyPct, 0.1f, 1f, 99f, "%.1f%%")) { _cfg.NormY = pyPct / 100f; _cfg.AnchorToVanillaHud = false; _cfg.HasNormalizedPosition = true; c = true; }
+        }
 
         float w = _cfg.Width, h = _cfg.Height, sc = _cfg.Scale;
         ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.SliderFloat("宽度 (px)", ref w, 120f, 520f, "%.0f")) { _cfg.Width = w; c = true; }
+        if (UiWidgets.SliderFloat("宽度 (px)", ref w, 90f, 520f, "%.0f")) { _cfg.Width = w; c = true; }
         ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.SliderFloat("总高度 (px)", ref h, 16f, 64f, "%.0f")) { _cfg.Height = h; c = true; }
+        if (UiWidgets.SliderFloat("总高度 (px)", ref h, 14f, 64f, "%.0f")) { _cfg.Height = h; c = true; }
         ImGui.SetNextItemWidth(220f);
         if (UiWidgets.SliderFloat("额外缩放倍率", ref sc, 0.60f, 2.00f, "%.2f")) { _cfg.Scale = sc; c = true; }
 
@@ -972,13 +1315,37 @@ internal static class UnitFrameSettingsUi
         {
             float rh = _cfg.ResourceBarHeight;
             ImGui.SetNextItemWidth(200f);
-            if (UiWidgets.SliderFloat("资源条高度 (px)", ref rh, 2f, 16f, "%.0f px")) { _cfg.ResourceBarHeight = rh; c = true; }
+            if (UiWidgets.SliderFloat("资源条高度 (px)", ref rh, 2f, 24f, "%.0f px")) { _cfg.ResourceBarHeight = rh; c = true; }
+            float rw = _cfg.ResourceBarWidth;
+            ImGui.SetNextItemWidth(200f);
+            if (UiWidgets.SliderFloat("资源条宽度 (0=同血条)", ref rw, 0f, 520f, "%.0f px")) { _cfg.ResourceBarWidth = rw; c = true; }
+            float rg = _cfg.ResourceBarGap;
+            ImGui.SetNextItemWidth(200f);
+            if (UiWidgets.SliderFloat("分离间距 (0=贴合内嵌)", ref rg, 0f, 32f, "%.0f px")) { _cfg.ResourceBarGap = rg; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("uf_res", "资源条", ref _cfg.ResourceBarOffsetX, ref _cfg.ResourceBarOffsetY, -240f, 240f);
 
             bool autoCol = _cfg.AutoCollapseNonMpJobs;
             if (ImGui.Checkbox("非耗蓝战斗职业自动折叠蓝条", ref autoCol)) { _cfg.AutoCollapseNonMpJobs = autoCol; c = true; }
 
             bool resTxt = _cfg.ShowResourceText;
-            if (ImGui.Checkbox("在资源条内显示数值 (需高度 >= 9px)", ref resTxt)) { _cfg.ShowResourceText = resTxt; c = true; }
+            if (ImGui.Checkbox("显示资源数值文字", ref resTxt)) { _cfg.ShowResourceText = resTxt; c = true; }
+            if (_cfg.ShowResourceText)
+            {
+                int rf = (int)_cfg.ResourceTextFormat;
+                ImGui.SetNextItemWidth(190f);
+                if (ImGui.Combo("资源文字格式", ref rf, Fmt.ResourceFormatLabels, Fmt.ResourceFormatLabels.Length)) { _cfg.ResourceTextFormat = (ResourceTextFormat)rf; c = true; }
+                int rFont = (int)_cfg.ResourceTextFont;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("资源文字字体", ref rFont, FontLabels, FontLabels.Length)) { _cfg.ResourceTextFont = (CastFontChoice)rFont; c = true; }
+                int rFs = _cfg.ResourceTextFontSize;
+                ImGui.SetNextItemWidth(160f);
+                if (UiWidgets.SliderInt("资源文字字号", ref rFs, 6, 36)) { _cfg.ResourceTextFontSize = rFs; c = true; }
+                Vector4 rtc = _cfg.ResourceTextColor;
+                if (ImGui.ColorEdit4("资源文字颜色", ref rtc, ImGuiColorEditFlags.AlphaBar)) { _cfg.ResourceTextColor = rtc; c = true; }
+                Vector4 rtoc = _cfg.ResourceTextOutlineColor;
+                if (ImGui.ColorEdit4("资源文字描边色", ref rtoc, ImGuiColorEditFlags.AlphaBar)) { _cfg.ResourceTextOutlineColor = rtoc; c = true; }
+                c |= SettingsUiKit.DrawTextFreedomBlock("uf_rest", "资源文字锚点 / 对齐 / 偏移", ref _cfg.ResourceTextAnchor, ref _cfg.ResourceTextAlign, ref _cfg.ResourceTextEffect, ref _cfg.ResourceTextOffsetX, ref _cfg.ResourceTextOffsetY);
+            }
 
             Vector4 mp = _cfg.MpColor;
             if (ImGui.ColorEdit4("MP 颜色", ref mp)) { _cfg.MpColor = mp; c = true; }
@@ -999,8 +1366,11 @@ internal static class UnitFrameSettingsUi
         bool c = false;
 
         int np = (int)_cfg.NamePosition;
-        ImGui.SetNextItemWidth(290f);
-        if (ImGui.Combo("名称位置样式", ref np, NamePosLabels, NamePosLabels.Length)) { _cfg.NamePosition = (UnitNamePosition)np; c = true; }
+        ImGui.SetNextItemWidth(240f);
+        if (ImGui.Combo("名称默认位置", ref np, NamePosLabels, NamePosLabels.Length)) { _cfg.NamePosition = (UnitNamePosition)np; c = true; }
+        float pad = _cfg.TextPaddingX;
+        ImGui.SetNextItemWidth(190f);
+        if (UiWidgets.SliderFloat("条内文字左右边距 (px)", ref pad, 0f, 32f, "%.0f")) { _cfg.TextPaddingX = pad; c = true; }
 
         ImGui.Separator();
         ImGui.TextUnformatted("名称文字");
@@ -1013,20 +1383,34 @@ internal static class UnitFrameSettingsUi
         {
             bool showEnemyIcon = _cfg.ShowEnemyIcon;
             if (ImGui.Checkbox("显示原版敌怪小标志", ref showEnemyIcon)) { _cfg.ShowEnemyIcon = showEnemyIcon; c = true; }
+            if (_cfg.ShowEnemyIcon)
+            {
+                float eSz = _cfg.EnemyIconSize;
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderFloat("标志大小 (0=自动)", ref eSz, 0f, 36f, "%.0f px")) { _cfg.EnemyIconSize = eSz; c = true; }
+                float eGap = _cfg.EnemyIconGap;
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderFloat("标志间距 (px)", ref eGap, 0f, 16f, "%.0f px")) { _cfg.EnemyIconGap = eGap; c = true; }
+                c |= SettingsUiKit.DrawOffsetXY("uf_eic", "标志", ref _cfg.EnemyIconOffsetX, ref _cfg.EnemyIconOffsetY, -120f, 120f);
+            }
         }
 
         if (_cfg.ShowName)
         {
             int nf = (int)_cfg.NameFont;
-            ImGui.SetNextItemWidth(230f);
+            ImGui.SetNextItemWidth(210f);
             if (ImGui.Combo("名称字体", ref nf, FontLabels, FontLabels.Length)) { _cfg.NameFont = (CastFontChoice)nf; c = true; }
             int nfs = _cfg.NameFontSize;
             ImGui.SetNextItemWidth(160f);
             if (UiWidgets.SliderInt("名称字号", ref nfs, 6, 48)) { _cfg.NameFontSize = nfs; c = true; }
+            int mnc = _cfg.MaxNameChars;
+            ImGui.SetNextItemWidth(160f);
+            if (UiWidgets.SliderInt("最大字符数 (0=不限)", ref mnc, 0, 40)) { _cfg.MaxNameChars = mnc; c = true; }
             Vector4 nc = _cfg.NameColor;
             if (ImGui.ColorEdit4("名称颜色", ref nc)) { _cfg.NameColor = nc; c = true; }
             Vector4 noc = _cfg.NameOutlineColor;
             if (ImGui.ColorEdit4("名称描边色", ref noc)) { _cfg.NameOutlineColor = noc; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("uf_nm", "名称锚点 / 对齐 / 偏移", ref _cfg.NameAnchor, ref _cfg.NameAlign, ref _cfg.NameEffect, ref _cfg.NameOffsetX, ref _cfg.NameOffsetY, -240f, 240f, -120f, 120f, true);
         }
 
         ImGui.Separator();
@@ -1036,7 +1420,7 @@ internal static class UnitFrameSettingsUi
         if (_cfg.ShowHpText)
         {
             int hf = (int)_cfg.HpTextFormat;
-            ImGui.SetNextItemWidth(290f);
+            ImGui.SetNextItemWidth(240f);
             if (ImGui.Combo("血量格式", ref hf, HpFormatLabels, HpFormatLabels.Length)) { _cfg.HpTextFormat = (UnitHpTextFormat)hf; c = true; }
 
             int dec = _cfg.PercentDecimals;
@@ -1044,7 +1428,7 @@ internal static class UnitFrameSettingsUi
             if (UiWidgets.SliderInt("百分比小数位数", ref dec, 0, 2)) { _cfg.PercentDecimals = dec; c = true; }
 
             int hFont = (int)_cfg.HpFont;
-            ImGui.SetNextItemWidth(230f);
+            ImGui.SetNextItemWidth(210f);
             if (ImGui.Combo("血量字体", ref hFont, FontLabels, FontLabels.Length)) { _cfg.HpFont = (CastFontChoice)hFont; c = true; }
             int hfs = _cfg.HpFontSize;
             ImGui.SetNextItemWidth(160f);
@@ -1053,6 +1437,7 @@ internal static class UnitFrameSettingsUi
             if (ImGui.ColorEdit4("血量颜色", ref hc)) { _cfg.HpColor = hc; c = true; }
             Vector4 hoc = _cfg.HpOutlineColor;
             if (ImGui.ColorEdit4("血量描边色", ref hoc)) { _cfg.HpOutlineColor = hoc; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("uf_hp", "血量锚点 / 对齐 / 偏移", ref _cfg.HpAnchor, ref _cfg.HpAlign, ref _cfg.HpEffect, ref _cfg.HpOffsetX, ref _cfg.HpOffsetY, -240f, 240f, -120f, 120f, true);
         }
 
         return c;
@@ -1071,9 +1456,11 @@ internal static class UnitFrameSettingsUi
         if (ImGui.Checkbox("启用鼠标悬停 <mo> 宏支持", ref mo)) { _cfg.EnableMouseOverTarget = mo; c = true; }
 
         ImGui.Separator();
-        ImGui.TextUnformatted("距离指示");
+        ImGui.TextUnformatted("距离与无敌文字指示");
         bool showDist = _cfg.ShowDistance;
-        if (ImGui.Checkbox("在右上角显示目标距离 (y)", ref showDist)) { _cfg.ShowDistance = showDist; c = true; }
+        if (ImGui.Checkbox("显示目标距离 (y)", ref showDist)) { _cfg.ShowDistance = showDist; c = true; }
+        bool showInvTxt = _cfg.ShowInvulnText;
+        if (ImGui.Checkbox("显示无敌 / 死而不僵文字", ref showInvTxt)) { _cfg.ShowInvulnText = showInvTxt; c = true; }
         if (_cfg.ShowDistance)
         {
             float alertY = _cfg.DistanceAlertYalms;
@@ -1084,29 +1471,76 @@ internal static class UnitFrameSettingsUi
             Vector4 dOut = _cfg.DistanceOutOfRangeColor;
             if (ImGui.ColorEdit4("超距警戒颜色", ref dOut)) { _cfg.DistanceOutOfRangeColor = dOut; c = true; }
         }
+        if (_cfg.ShowDistance || _cfg.ShowInvulnText)
+        {
+            int mFont = (int)_cfg.MetaFont;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.Combo("提示文字字体", ref mFont, FontLabels, FontLabels.Length)) { _cfg.MetaFont = (CastFontChoice)mFont; c = true; }
+            int mFs = _cfg.MetaFontSize;
+            ImGui.SetNextItemWidth(160f);
+            if (UiWidgets.SliderInt("提示文字字号", ref mFs, 6, 36)) { _cfg.MetaFontSize = mFs; c = true; }
+            Vector4 mOut = _cfg.MetaOutlineColor;
+            if (ImGui.ColorEdit4("提示文字描边色", ref mOut, ImGuiColorEditFlags.AlphaBar)) { _cfg.MetaOutlineColor = mOut; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("uf_meta", "距离/无敌文字锚点与偏移", ref _cfg.MetaAnchor, ref _cfg.MetaAlign, ref _cfg.MetaEffect, ref _cfg.MetaOffsetX, ref _cfg.MetaOffsetY);
+        }
 
         if (_kind == UnitFrameKind.Target)
         {
             ImGui.Separator();
-            ImGui.TextUnformatted("目标的目标 (ToT)");
+            ImGui.TextUnformatted("目标的目标 (旧版内嵌迷你条)");
+            ImGui.TextDisabled("提示：已升级为左侧「单位血条 → 目标的目标」独立完整框体；如无特殊需要请使用独立框体，避免重复显示。");
             bool showTot = _cfg.ShowTargetOfTarget;
-            if (ImGui.Checkbox("显示可点击的 ToT 迷你血条", ref showTot)) { _cfg.ShowTargetOfTarget = showTot; c = true; }
+            if (ImGui.Checkbox("显示旧版内嵌 ToT 迷你血条", ref showTot)) { _cfg.ShowTargetOfTarget = showTot; c = true; }
             if (_cfg.ShowTargetOfTarget)
             {
-                float tw = _cfg.TotWidth, th = _cfg.TotHeight;
-                ImGui.SetNextItemWidth(160f);
-                if (UiWidgets.SliderFloat("ToT 宽度", ref tw, 64f, 180f, "%.0f px")) { _cfg.TotWidth = tw; c = true; }
-                ImGui.SameLine();
-                ImGui.SetNextItemWidth(160f);
-                if (UiWidgets.SliderFloat("ToT 高度", ref th, 10f, 26f, "%.0f px")) { _cfg.TotHeight = th; c = true; }
+                int tAnc = (int)_cfg.TotAnchor;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("ToT 停靠位置", ref tAnc, Fmt.SubBarAnchorLabels, Fmt.SubBarAnchorLabels.Length)) { _cfg.TotAnchor = (SubBarAnchor)tAnc; c = true; }
+                float tw = _cfg.TotWidth, th = _cfg.TotHeight, tGap = _cfg.TotGap;
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderFloat("ToT 宽度", ref tw, 56f, 240f, "%.0f px")) { _cfg.TotWidth = tw; c = true; }
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderFloat("ToT 高度", ref th, 10f, 36f, "%.0f px")) { _cfg.TotHeight = th; c = true; }
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderFloat("ToT 间距", ref tGap, 0f, 24f, "%.0f px")) { _cfg.TotGap = tGap; c = true; }
+                c |= SettingsUiKit.DrawOffsetXY("uf_tot", "ToT 条体", ref _cfg.TotOffsetX, ref _cfg.TotOffsetY, -240f, 240f);
+                if (ImGui.TreeNodeEx("ToT 文字排版", ImGuiTreeNodeFlags.None))
+                {
+                    bool totPct = _cfg.TotShowHpPercent;
+                    if (ImGui.Checkbox("附加血量百分比", ref totPct)) { _cfg.TotShowHpPercent = totPct; c = true; }
+                    int tf = (int)_cfg.TotFont;
+                    ImGui.SetNextItemWidth(200f);
+                    if (ImGui.Combo("ToT 字体", ref tf, FontLabels, FontLabels.Length)) { _cfg.TotFont = (CastFontChoice)tf; c = true; }
+                    int tfs = _cfg.TotFontSize;
+                    ImGui.SetNextItemWidth(160f);
+                    if (UiWidgets.SliderInt("ToT 字号", ref tfs, 6, 32)) { _cfg.TotFontSize = tfs; c = true; }
+                    int tal = (int)_cfg.TotTextAlign;
+                    ImGui.SetNextItemWidth(160f);
+                    if (ImGui.Combo("ToT 对齐", ref tal, Fmt.TextAlignLabels, Fmt.TextAlignLabels.Length)) { _cfg.TotTextAlign = (TextAlignMode)tal; c = true; }
+                    int tfx = (int)_cfg.TotTextEffect;
+                    ImGui.SetNextItemWidth(160f);
+                    if (ImGui.Combo("ToT 文字特效", ref tfx, Fmt.TextEffectLabels, Fmt.TextEffectLabels.Length)) { _cfg.TotTextEffect = (TextEffectStyle)tfx; c = true; }
+                    Vector4 ttc = _cfg.TotTextColor;
+                    if (ImGui.ColorEdit4("ToT 文字颜色", ref ttc, ImGuiColorEditFlags.AlphaBar)) { _cfg.TotTextColor = ttc; c = true; }
+                    Vector4 ttoc = _cfg.TotTextOutlineColor;
+                    if (ImGui.ColorEdit4("ToT 文字描边色", ref ttoc, ImGuiColorEditFlags.AlphaBar)) { _cfg.TotTextOutlineColor = ttoc; c = true; }
+                    c |= SettingsUiKit.DrawOffsetXY("uf_tott", "ToT 文字", ref _cfg.TotTextOffsetX, ref _cfg.TotTextOffsetY, -120f, 120f);
+                    ImGui.TreePop();
+                }
             }
+        }
 
+        if (_kind is UnitFrameKind.Target or UnitFrameKind.TargetOfTarget)
+        {
             ImGui.Separator();
             ImGui.TextUnformatted("高难转场 / 斩杀刻度线");
             bool showTicks = _cfg.ShowThresholdTicks;
             if (ImGui.Checkbox("启用血量百分比刻度线 (最多 5 条)", ref showTicks)) { _cfg.ShowThresholdTicks = showTicks; c = true; }
             if (_cfg.ShowThresholdTicks)
             {
+                float tkW = _cfg.ThresholdTickWidth;
+                ImGui.SetNextItemWidth(180f);
+                if (UiWidgets.SliderFloat("刻度线粗细 (px)", ref tkW, 1f, 6f, "%.0f")) { _cfg.ThresholdTickWidth = tkW; c = true; }
                 Vector4 tc = _cfg.ThresholdTickColor;
                 if (ImGui.ColorEdit4("刻度线颜色", ref tc)) { _cfg.ThresholdTickColor = tc; c = true; }
 
@@ -1138,21 +1572,33 @@ internal static class UnitFrameSettingsUi
             }
         }
 
-        if (_kind == UnitFrameKind.FocusTarget)
+        if (_kind is UnitFrameKind.FocusTarget or UnitFrameKind.TargetOfTarget)
         {
             ImGui.Separator();
-            ImGui.TextUnformatted("焦点目标迷你咏唱条");
+            ImGui.TextUnformatted(_kind == UnitFrameKind.TargetOfTarget ? "目标的目标迷你咏唱条" : "焦点目标迷你咏唱条");
             bool showCast = _cfg.ShowEmbeddedCastBar;
-            if (ImGui.Checkbox("在焦点血条下方嵌入迷你咏唱条", ref showCast)) { _cfg.ShowEmbeddedCastBar = showCast; c = true; }
+            if (ImGui.Checkbox("在血条下方嵌入迷你咏唱条", ref showCast)) { _cfg.ShowEmbeddedCastBar = showCast; c = true; }
             if (_cfg.ShowEmbeddedCastBar)
             {
-                float ch = _cfg.EmbeddedCastBarHeight;
+                float cw = _cfg.EmbeddedCastBarWidth, ch = _cfg.EmbeddedCastBarHeight, cg = _cfg.EmbeddedCastBarGap;
                 ImGui.SetNextItemWidth(200f);
-                if (UiWidgets.SliderFloat("迷你咏唱条高度", ref ch, 5f, 18f, "%.0f px")) { _cfg.EmbeddedCastBarHeight = ch; c = true; }
+                if (UiWidgets.SliderFloat("咏唱条宽度 (0=同血条)", ref cw, 0f, 520f, "%.0f px")) { _cfg.EmbeddedCastBarWidth = cw; c = true; }
+                ImGui.SetNextItemWidth(200f);
+                if (UiWidgets.SliderFloat("迷你咏唱条高度", ref ch, 5f, 28f, "%.0f px")) { _cfg.EmbeddedCastBarHeight = ch; c = true; }
+                ImGui.SetNextItemWidth(200f);
+                if (UiWidgets.SliderFloat("与血条间距", ref cg, 0f, 24f, "%.0f px")) { _cfg.EmbeddedCastBarGap = cg; c = true; }
+                bool eIcon = _cfg.EmbeddedCastShowIcon;
+                if (ImGui.Checkbox("显示技能图标", ref eIcon)) { _cfg.EmbeddedCastShowIcon = eIcon; c = true; }
+                bool eTime = _cfg.EmbeddedCastShowTime;
+                if (ImGui.Checkbox("显示剩余时间", ref eTime)) { _cfg.EmbeddedCastShowTime = eTime; c = true; }
+                int eFs = _cfg.EmbeddedCastFontSize;
+                ImGui.SetNextItemWidth(160f);
+                if (UiWidgets.SliderInt("咏唱字号", ref eFs, 6, 32)) { _cfg.EmbeddedCastFontSize = eFs; c = true; }
                 Vector4 cc = _cfg.EmbeddedCastBarColor;
                 if (ImGui.ColorEdit4("普通读条色", ref cc)) { _cfg.EmbeddedCastBarColor = cc; c = true; }
                 Vector4 cic = _cfg.EmbeddedCastInterruptibleColor;
                 if (ImGui.ColorEdit4("可打断读条色", ref cic)) { _cfg.EmbeddedCastInterruptibleColor = cic; c = true; }
+                c |= SettingsUiKit.DrawMiniCastFreedomBlock("uf_emb", ref _cfg.EmbeddedCastBarOffsetX, ref _cfg.EmbeddedCastBarOffsetY, ref _cfg.EmbeddedCastFont, ref _cfg.EmbeddedCastTimeFont, ref _cfg.EmbeddedCastTextColor, ref _cfg.EmbeddedCastTimeColor, ref _cfg.EmbeddedCastOutlineColor, ref _cfg.EmbeddedCastTextEffect, ref _cfg.EmbeddedCastNameOffsetX, ref _cfg.EmbeddedCastNameOffsetY, ref _cfg.EmbeddedCastTimeOffsetX, ref _cfg.EmbeddedCastTimeOffsetY, ref _cfg.EmbeddedCastTextPaddingX, ref _cfg.EmbeddedCastIconCrop, ref _cfg.EmbeddedCastIconGap, ref _cfg.EmbeddedCastIconOnRight, _cfg.EmbeddedCastShowTime);
             }
         }
 
@@ -1350,9 +1796,18 @@ internal static class PartyListSettingsUi
 
         ImGui.Separator();
         bool sel = _cfg.ShowSelectedIndicator;
-        if (ImGui.Checkbox("显示当前选中目标高亮竖条", ref sel)) { _cfg.ShowSelectedIndicator = sel; c = true; }
+        if (ImGui.Checkbox("显示当前选中目标指示器", ref sel)) { _cfg.ShowSelectedIndicator = sel; c = true; }
         if (_cfg.ShowSelectedIndicator)
         {
+            int slp = (int)_cfg.SelectedIndicatorPlacement;
+            ImGui.SetNextItemWidth(190f);
+            if (ImGui.Combo("选中样式", ref slp, Fmt.SelectedPlacementLabels, Fmt.SelectedPlacementLabels.Length)) { _cfg.SelectedIndicatorPlacement = (SelectedIndicatorPlacement)slp; c = true; }
+            if (_cfg.SelectedIndicatorPlacement != SelectedIndicatorPlacement.FullBorder)
+            {
+                float slw = _cfg.SelectedIndicatorWidth;
+                ImGui.SetNextItemWidth(170f);
+                if (UiWidgets.SliderFloat("指示条宽度 (px)", ref slw, 1f, 8f, "%.0f")) { _cfg.SelectedIndicatorWidth = slw; c = true; }
+            }
             Vector4 sc = _cfg.SelectedIndicatorColor;
             if (ImGui.ColorEdit4("选中高亮颜色", ref sc)) { _cfg.SelectedIndicatorColor = sc; c = true; }
         }
@@ -1386,15 +1841,29 @@ internal static class PartyListSettingsUi
         bool eb = _cfg.ShowEnmityBar;
         if (ImGui.Checkbox("显示迷你仇恨条", ref eb)) { _cfg.ShowEnmityBar = eb; c = true; }
 
+        if (_cfg.ShowJobIcon || _cfg.ShowEnmityRank || _cfg.ShowEnmityBar)
+        {
+            float jsw = _cfg.JobSlotWidth;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("左侧槽宽度 (0=自动)", ref jsw, 0f, 60f, "%.0f px")) { _cfg.JobSlotWidth = jsw; c = true; }
+        }
+
         if (_cfg.ShowJobIcon)
         {
             int jiStyleIdx = (int)_cfg.JobIconStyle;
-            ImGui.SetNextItemWidth(240f);
+            ImGui.SetNextItemWidth(220f);
             if (ImGui.Combo("职业图标样式", ref jiStyleIdx, JobPalette.JobIconStyleLabels, JobPalette.JobIconStyleLabels.Length))
             {
                 _cfg.JobIconStyle = (JobIconStyle)jiStyleIdx;
                 c = true;
             }
+            float jis = _cfg.JobIconSize;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("职业图标大小 (0=自动)", ref jis, 0f, 48f, "%.0f px")) { _cfg.JobIconSize = jis; c = true; }
+            float jCrop = _cfg.JobIconCrop * 100f;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("职业图标裁切 (%)", ref jCrop, 0f, 25f, "%.1f%%")) { _cfg.JobIconCrop = jCrop * 0.01f; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("pl_jic", "职业图标", ref _cfg.JobIconOffsetX, ref _cfg.JobIconOffsetY, -40f, 40f);
         }
 
         if (_cfg.ShowEnmityRank || _cfg.ShowEnmityBar)
@@ -1403,6 +1872,30 @@ internal static class PartyListSettingsUi
             if (ImGui.ColorEdit4("一仇 (A) 颜色", ref e1)) { _cfg.EnmityTopColor = e1; c = true; }
             Vector4 e2 = _cfg.EnmitySecondColor;
             if (ImGui.ColorEdit4("二仇 (2) 颜色", ref e2)) { _cfg.EnmitySecondColor = e2; c = true; }
+            Vector4 eo = _cfg.EnmityOtherColor;
+            if (ImGui.ColorEdit4("其他仇恨颜色", ref eo)) { _cfg.EnmityOtherColor = eo; c = true; }
+        }
+        if (_cfg.ShowEnmityRank && ImGui.TreeNodeEx("仇恨顺位角标排版", ImGuiTreeNodeFlags.None))
+        {
+            int ea = (int)_cfg.EnmityRankAnchor;
+            ImGui.SetNextItemWidth(170f);
+            if (ImGui.Combo("角标停靠位置", ref ea, Fmt.CornerAnchorLabels, Fmt.CornerAnchorLabels.Length)) { _cfg.EnmityRankAnchor = (CornerAnchor)ea; c = true; }
+            int ef = (int)_cfg.EnmityRankFont;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.Combo("角标字体", ref ef, FontLabels, FontLabels.Length)) { _cfg.EnmityRankFont = (CastFontChoice)ef; c = true; }
+            int efs = _cfg.EnmityRankFontSize;
+            ImGui.SetNextItemWidth(160f);
+            if (UiWidgets.SliderInt("角标字号", ref efs, 6, 28)) { _cfg.EnmityRankFontSize = efs; c = true; }
+            Vector4 ebg = _cfg.EnmityRankBgColor;
+            if (ImGui.ColorEdit4("角标底色", ref ebg, ImGuiColorEditFlags.AlphaBar)) { _cfg.EnmityRankBgColor = ebg; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("pl_erk", "角标", ref _cfg.EnmityRankOffsetX, ref _cfg.EnmityRankOffsetY, -40f, 40f);
+            ImGui.TreePop();
+        }
+        if (_cfg.ShowEnmityBar)
+        {
+            float ebh = _cfg.EnmityBarHeight;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("仇恨条高度 (px)", ref ebh, 1f, 10f, "%.0f")) { _cfg.EnmityBarHeight = ebh; c = true; }
         }
 
         ImGui.Separator();
@@ -1413,6 +1906,8 @@ internal static class PartyListSettingsUi
         {
             Vector4 sc = _cfg.ShieldColor;
             if (ImGui.ColorEdit4("护盾颜色", ref sc)) { _cfg.ShieldColor = sc; c = true; }
+            Vector4 sec = _cfg.ShieldEdgeColor;
+            if (ImGui.ColorEdit4("护盾亮边分割线", ref sec)) { _cfg.ShieldEdgeColor = sec; c = true; }
             bool sp = _cfg.ShowShieldPercentInHpText;
             if (ImGui.Checkbox("血量文字附带 (+XX%)", ref sp)) { _cfg.ShowShieldPercentInHpText = sp; c = true; }
         }
@@ -1424,6 +1919,8 @@ internal static class PartyListSettingsUi
             float ts = _cfg.DamageTrailSpeed;
             ImGui.SetNextItemWidth(200f);
             if (UiWidgets.SliderFloat("残影追赶速度", ref ts, 1f, 12f, "%.1f")) { _cfg.DamageTrailSpeed = ts; c = true; }
+            Vector4 tc = _cfg.DamageTrailColor;
+            if (ImGui.ColorEdit4("残影颜色", ref tc, ImGuiColorEditFlags.AlphaBar)) { _cfg.DamageTrailColor = tc; c = true; }
         }
 
         ImGui.Separator();
@@ -1438,6 +1935,13 @@ internal static class PartyListSettingsUi
 
         bool inv = _cfg.EnableInvulnHighlight;
         if (ImGui.Checkbox("无敌 / 死而不僵高亮", ref inv)) { _cfg.EnableInvulnHighlight = inv; c = true; }
+        if (_cfg.EnableInvulnHighlight)
+        {
+            Vector4 ic = _cfg.InvulnBorderColor;
+            if (ImGui.ColorEdit4("无敌边框色", ref ic)) { _cfg.InvulnBorderColor = ic; c = true; }
+            Vector4 wc = _cfg.WalkingDeadBorderColor;
+            if (ImGui.ColorEdit4("死而不僵边框色", ref wc)) { _cfg.WalkingDeadBorderColor = wc; c = true; }
+        }
         bool low = _cfg.EnableLowHpAlert;
         if (ImGui.Checkbox("低血量红框预警", ref low)) { _cfg.EnableLowHpAlert = low; c = true; }
         if (_cfg.EnableLowHpAlert)
@@ -1445,6 +1949,8 @@ internal static class PartyListSettingsUi
             float lt = _cfg.LowHpThresholdPct;
             ImGui.SetNextItemWidth(180f);
             if (UiWidgets.SliderFloat("低血量阈值 (%)", ref lt, 5f, 60f, "%.0f%%")) { _cfg.LowHpThresholdPct = lt; c = true; }
+            Vector4 lc = _cfg.LowHpBorderColor;
+            if (ImGui.ColorEdit4("低血量边框色", ref lc)) { _cfg.LowHpBorderColor = lc; c = true; }
         }
 
         return c;
@@ -1491,88 +1997,7 @@ internal static class PartyListSettingsUi
         bool tt = _cfg.ShowStatusTooltips;
         if (ImGui.Checkbox("悬停显示原生说明 Tooltip", ref tt)) { _cfg.ShowStatusTooltips = tt; c = true; }
 
-        if (_cfg.ShowStatusTimers)
-        {
-            ImGui.Separator();
-            if (ImGui.TreeNodeEx("倒计时文字自定义", ImGuiTreeNodeFlags.DefaultOpen))
-            {
-                int tFont = (int)_cfg.StatusTimerFont;
-                ImGui.SetNextItemWidth(220f);
-                if (ImGui.Combo("倒计时字体", ref tFont, FontLabels, FontLabels.Length)) { _cfg.StatusTimerFont = (CastFontChoice)tFont; c = true; }
-
-                int tSize = _cfg.StatusTimerFontSize > 0 ? _cfg.StatusTimerFontSize : 9;
-                ImGui.SetNextItemWidth(160f);
-                if (UiWidgets.SliderInt("倒计时字号", ref tSize, 6, 32)) { _cfg.StatusTimerFontSize = tSize; c = true; }
-
-                int tPos = (int)_cfg.StatusTimerPosition;
-                ImGui.SetNextItemWidth(220f);
-                if (ImGui.Combo("倒计时位置", ref tPos, StatusTimerPosLabels, StatusTimerPosLabels.Length)) { _cfg.StatusTimerPosition = (PartyStatusTimerPosition)tPos; c = true; }
-
-                float tOx = _cfg.StatusTimerOffsetX;
-                ImGui.SetNextItemWidth(140f);
-                if (UiWidgets.SliderFloat("倒计时 X 偏移", ref tOx, -20f, 20f, "%.0f")) { _cfg.StatusTimerOffsetX = tOx; c = true; }
-                ImGui.SameLine();
-                float tOy = _cfg.StatusTimerOffsetY;
-                ImGui.SetNextItemWidth(140f);
-                if (UiWidgets.SliderFloat("倒计时 Y 偏移", ref tOy, -20f, 20f, "%.0f")) { _cfg.StatusTimerOffsetY = tOy; c = true; }
-
-                float tDec = _cfg.StatusTimerDecimalThreshold;
-                ImGui.SetNextItemWidth(180f);
-                if (UiWidgets.SliderFloat("小数显示阈值 (秒, 0=仅整数)", ref tDec, 0f, 30f, "%.0f")) { _cfg.StatusTimerDecimalThreshold = tDec; c = true; }
-
-                Vector4 tCol = _cfg.StatusTimerColor;
-                if (ImGui.ColorEdit4("倒计时颜色", ref tCol)) { _cfg.StatusTimerColor = tCol; c = true; }
-                Vector4 tOut = _cfg.StatusTimerOutlineColor;
-                if (ImGui.ColorEdit4("倒计时描边色", ref tOut)) { _cfg.StatusTimerOutlineColor = tOut; c = true; }
-
-                bool tWarn = _cfg.StatusTimerUseLowWarningColor;
-                if (ImGui.Checkbox("临近结束变色提醒", ref tWarn)) { _cfg.StatusTimerUseLowWarningColor = tWarn; c = true; }
-                if (_cfg.StatusTimerUseLowWarningColor)
-                {
-                    float tWarnSec = _cfg.StatusTimerLowWarningThreshold;
-                    ImGui.SetNextItemWidth(160f);
-                    if (UiWidgets.SliderFloat("提醒阈值 (秒)", ref tWarnSec, 1f, 15f, "%.0f")) { _cfg.StatusTimerLowWarningThreshold = tWarnSec; c = true; }
-                    Vector4 tWarnCol = _cfg.StatusTimerLowWarningColor;
-                    if (ImGui.ColorEdit4("提醒颜色", ref tWarnCol)) { _cfg.StatusTimerLowWarningColor = tWarnCol; c = true; }
-                }
-
-                ImGui.TreePop();
-            }
-        }
-
-        if (_cfg.ShowStatusStacks)
-        {
-            ImGui.Separator();
-            if (ImGui.TreeNodeEx("层数角标自定义", ImGuiTreeNodeFlags.DefaultOpen))
-            {
-                int sFont = (int)_cfg.StatusStackFont;
-                ImGui.SetNextItemWidth(220f);
-                if (ImGui.Combo("层数字体", ref sFont, FontLabels, FontLabels.Length)) { _cfg.StatusStackFont = (CastFontChoice)sFont; c = true; }
-
-                int sSize = _cfg.StatusStackFontSize > 0 ? _cfg.StatusStackFontSize : 8;
-                ImGui.SetNextItemWidth(160f);
-                if (UiWidgets.SliderInt("层数字号", ref sSize, 6, 28)) { _cfg.StatusStackFontSize = sSize; c = true; }
-
-                int sPos = (int)_cfg.StatusStackPosition;
-                ImGui.SetNextItemWidth(220f);
-                if (ImGui.Combo("层数位置", ref sPos, StatusStackPosLabels, StatusStackPosLabels.Length)) { _cfg.StatusStackPosition = (PartyStatusStackPosition)sPos; c = true; }
-
-                float sOx = _cfg.StatusStackOffsetX;
-                ImGui.SetNextItemWidth(140f);
-                if (UiWidgets.SliderFloat("层数 X 偏移", ref sOx, -20f, 20f, "%.0f")) { _cfg.StatusStackOffsetX = sOx; c = true; }
-                ImGui.SameLine();
-                float sOy = _cfg.StatusStackOffsetY;
-                ImGui.SetNextItemWidth(140f);
-                if (UiWidgets.SliderFloat("层数 Y 偏移", ref sOy, -20f, 20f, "%.0f")) { _cfg.StatusStackOffsetY = sOy; c = true; }
-
-                Vector4 sCol = _cfg.StatusStackColor;
-                if (ImGui.ColorEdit4("层数颜色", ref sCol)) { _cfg.StatusStackColor = sCol; c = true; }
-                Vector4 sOut = _cfg.StatusStackOutlineColor;
-                if (ImGui.ColorEdit4("层数描边色", ref sOut)) { _cfg.StatusStackOutlineColor = sOut; c = true; }
-
-                ImGui.TreePop();
-            }
-        }
+        c |= SettingsUiKit.DrawStatusFreedomBlock("pl_st", ref _cfg.StatusOffsetX, ref _cfg.StatusOffsetY, ref _cfg.StatusIconCrop, _cfg.ShowStatusTimers, ref _cfg.StatusTimerFont, ref _cfg.StatusTimerFontSize, ref _cfg.StatusTimerPosition, ref _cfg.StatusTimerOffsetX, ref _cfg.StatusTimerOffsetY, ref _cfg.StatusTimerDecimalThreshold, ref _cfg.StatusTimerColor, ref _cfg.StatusTimerOutlineColor, ref _cfg.StatusTimerEffect, ref _cfg.StatusTimerUseLowWarningColor, ref _cfg.StatusTimerLowWarningThreshold, ref _cfg.StatusTimerLowWarningColor, ref _cfg.ShowStatusStacks, ref _cfg.StatusStackFont, ref _cfg.StatusStackFontSize, ref _cfg.StatusStackPosition, ref _cfg.StatusStackOffsetX, ref _cfg.StatusStackOffsetY, ref _cfg.StatusStackColor, ref _cfg.StatusStackOutlineColor, ref _cfg.StatusStackEffect);
 
         ImGui.Spacing();
         ImGui.TextDisabled("优先级顺序：可驱散 Debuff (亮青框) > 死而不僵/复活/无敌 (金框) > 有害 Debuff (红框) > 关键减伤/护盾 > 其他 Buff");
@@ -1583,6 +2008,11 @@ internal static class PartyListSettingsUi
     {
         bool c = false;
 
+        float pad = _cfg.TextPaddingX;
+        ImGui.SetNextItemWidth(190f);
+        if (UiWidgets.SliderFloat("条内文字左右边距 (px)", ref pad, 0f, 32f, "%.0f")) { _cfg.TextPaddingX = pad; c = true; }
+        ImGui.Separator();
+
         int nf = (int)_cfg.NameFont;
         ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("队友名字体", ref nf, FontLabels, FontLabels.Length)) { _cfg.NameFont = (CastFontChoice)nf; c = true; }
@@ -1592,10 +2022,15 @@ internal static class PartyListSettingsUi
         int mnc = _cfg.MaxNameChars;
         ImGui.SetNextItemWidth(160f);
         if (UiWidgets.SliderInt("名字最大字符数 (0=不限)", ref mnc, 0, 40)) { _cfg.MaxNameChars = mnc; c = true; }
+        Vector4 nc = _cfg.NameColor;
+        if (ImGui.ColorEdit4("名字颜色", ref nc, ImGuiColorEditFlags.AlphaBar)) { _cfg.NameColor = nc; c = true; }
+        Vector4 noc = _cfg.NameOutlineColor;
+        if (ImGui.ColorEdit4("名字描边色", ref noc, ImGuiColorEditFlags.AlphaBar)) { _cfg.NameOutlineColor = noc; c = true; }
+        c |= SettingsUiKit.DrawTextFreedomBlock("pl_nm", "名字锚点 / 对齐 / 偏移", ref _cfg.NameAnchor, ref _cfg.NameAlign, ref _cfg.NameEffect, ref _cfg.NameOffsetX, ref _cfg.NameOffsetY, -240f, 240f, -120f, 120f, true);
 
         ImGui.Separator();
         int hm = (int)_cfg.HpTextMode;
-        ImGui.SetNextItemWidth(230f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("血量文字模式", ref hm, HpTextModeLabels, HpTextModeLabels.Length)) { _cfg.HpTextMode = (PartyHpTextMode)hm; c = true; }
         int hf = (int)_cfg.HpFont;
         ImGui.SetNextItemWidth(220f);
@@ -1603,6 +2038,11 @@ internal static class PartyListSettingsUi
         int hfs = _cfg.HpFontSize;
         ImGui.SetNextItemWidth(160f);
         if (UiWidgets.SliderInt("血量字号", ref hfs, 6, 36)) { _cfg.HpFontSize = hfs; c = true; }
+        Vector4 hc = _cfg.HpColor;
+        if (ImGui.ColorEdit4("血量颜色", ref hc, ImGuiColorEditFlags.AlphaBar)) { _cfg.HpColor = hc; c = true; }
+        Vector4 hoc = _cfg.HpOutlineColor;
+        if (ImGui.ColorEdit4("血量描边色", ref hoc, ImGuiColorEditFlags.AlphaBar)) { _cfg.HpOutlineColor = hoc; c = true; }
+        c |= SettingsUiKit.DrawTextFreedomBlock("pl_hp", "血量锚点 / 对齐 / 偏移", ref _cfg.HpAnchor, ref _cfg.HpAlign, ref _cfg.HpEffect, ref _cfg.HpOffsetX, ref _cfg.HpOffsetY, -240f, 240f, -120f, 120f, true);
 
         ImGui.Separator();
         ImGui.TextUnformatted("原生鼠标交互");
@@ -1668,6 +2108,7 @@ internal static class PartyListSettingsUi
         if (ImGui.ColorEdit4("复活技能高亮色", ref cr, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastBarRaiseColor = cr; c = true; }
         Vector4 clb = _cfg.CastBarLimitBreakColor;
         if (ImGui.ColorEdit4("极限技 (LB) 高亮色", ref clb, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastBarLimitBreakColor = clb; c = true; }
+        c |= SettingsUiKit.DrawMiniCastFreedomBlock("pl_cast", ref _cfg.CastBarOffsetX, ref _cfg.CastBarOffsetY, ref _cfg.CastBarNameFont, ref _cfg.CastBarTimeFont, ref _cfg.CastBarTextColor, ref _cfg.CastBarTimeColor, ref _cfg.CastBarOutlineColor, ref _cfg.CastBarTextEffect, ref _cfg.CastBarNameOffsetX, ref _cfg.CastBarNameOffsetY, ref _cfg.CastBarTimeOffsetX, ref _cfg.CastBarTimeOffsetY, ref _cfg.CastBarTextPaddingX, ref _cfg.CastBarIconCrop, ref _cfg.CastBarIconGap, ref _cfg.CastBarIconOnRight, _cfg.CastBarShowTime);
 
         return c;
     }
@@ -1849,29 +2290,93 @@ internal static class EnemyListSettingsUi
 
         bool tr = _cfg.ShowDamageTrail;
         if (ImGui.Checkbox("显示掉血延迟残影", ref tr)) { _cfg.ShowDamageTrail = tr; c = true; }
+        if (_cfg.ShowDamageTrail)
+        {
+            float ts = _cfg.DamageTrailSpeed;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("残影追赶速度", ref ts, 1f, 12f, "%.1f")) { _cfg.DamageTrailSpeed = ts; c = true; }
+            Vector4 tc = _cfg.DamageTrailColor;
+            if (ImGui.ColorEdit4("残影颜色", ref tc, ImGuiColorEditFlags.AlphaBar)) { _cfg.DamageTrailColor = tc; c = true; }
+        }
 
         ImGui.Separator();
         ImGui.TextUnformatted("仇恨提示与系统 A~G 编号");
         int tsIdx = (int)_cfg.ThreatIndicatorStyle;
-        ImGui.SetNextItemWidth(280f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("仇恨提示样式", ref tsIdx, ThreatStyleLabels, ThreatStyleLabels.Length))
         {
             _cfg.ThreatIndicatorStyle = (EnemyThreatIndicatorStyle)tsIdx;
             c = true;
         }
+        if (_cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.MinimalStrip)
+        {
+            float tsw = _cfg.ThreatStripWidth;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("仇恨竖条宽度 (px)", ref tsw, 1f, 16f, "%.0f")) { _cfg.ThreatStripWidth = tsw; c = true; }
+        }
+        else if (_cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.NativeShapeIcon)
+        {
+            float tsw = _cfg.ThreatSlotWidth;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("仇恨槽宽度 (0=自动)", ref tsw, 0f, 48f, "%.0f")) { _cfg.ThreatSlotWidth = tsw; c = true; }
+            float tis = _cfg.ThreatIconSize;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("仇恨图标大小 (0=自动)", ref tis, 0f, 36f, "%.0f")) { _cfg.ThreatIconSize = tis; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("el_tic", "仇恨图标", ref _cfg.ThreatIconOffsetX, ref _cfg.ThreatIconOffsetY, -32f, 32f);
+        }
+        else if (_cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.PercentBadge)
+        {
+            float tsw = _cfg.ThreatSlotWidth;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("百分比槽宽 (0=自动)", ref tsw, 0f, 56f, "%.0f")) { _cfg.ThreatSlotWidth = tsw; c = true; }
+            int tf = (int)_cfg.ThreatTextFont;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.Combo("百分比字体", ref tf, FontLabels, FontLabels.Length)) { _cfg.ThreatTextFont = (CastFontChoice)tf; c = true; }
+            int tfs = _cfg.ThreatTextFontSize;
+            ImGui.SetNextItemWidth(160f);
+            if (UiWidgets.SliderInt("百分比字号", ref tfs, 6, 28)) { _cfg.ThreatTextFontSize = tfs; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("el_ttxt", "百分比文字", ref _cfg.ThreatTextOffsetX, ref _cfg.ThreatTextOffsetY, -32f, 32f);
+        }
+
         int lsIdx = (int)_cfg.LetterStyle;
-        ImGui.SetNextItemWidth(240f);
+        ImGui.SetNextItemWidth(210f);
         if (ImGui.Combo("系统 A~G 编号", ref lsIdx, LetterStyleLabels, LetterStyleLabels.Length))
         {
             _cfg.LetterStyle = (EnemyLetterStyle)lsIdx;
             c = true;
         }
-        if (_cfg.LetterStyle == EnemyLetterStyle.BadgeSlot && _cfg.ThreatIndicatorStyle != EnemyThreatIndicatorStyle.LetterBadgeColor)
+        if (_cfg.LetterStyle == EnemyLetterStyle.BadgeSlot)
         {
-            Vector4 lbg = _cfg.LetterBadgeBgColor;
-            if (ImGui.ColorEdit4("编号槽背景色", ref lbg, ImGuiColorEditFlags.AlphaBar)) { _cfg.LetterBadgeBgColor = lbg; c = true; }
-            Vector4 lfg = _cfg.LetterBadgeTextColor;
-            if (ImGui.ColorEdit4("编号槽文字色", ref lfg, ImGuiColorEditFlags.AlphaBar)) { _cfg.LetterBadgeTextColor = lfg; c = true; }
+            float lsw = _cfg.LetterSlotWidth;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("编号槽宽度 (0=自动)", ref lsw, 0f, 48f, "%.0f")) { _cfg.LetterSlotWidth = lsw; c = true; }
+            int lf = (int)_cfg.LetterFont;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.Combo("编号字体", ref lf, FontLabels, FontLabels.Length)) { _cfg.LetterFont = (CastFontChoice)lf; c = true; }
+            int lfs = _cfg.LetterFontSize;
+            ImGui.SetNextItemWidth(160f);
+            if (UiWidgets.SliderInt("编号字号", ref lfs, 6, 28)) { _cfg.LetterFontSize = lfs; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("el_ltr", "编号文字", ref _cfg.LetterOffsetX, ref _cfg.LetterOffsetY, -32f, 32f);
+            if (_cfg.ThreatIndicatorStyle != EnemyThreatIndicatorStyle.LetterBadgeColor)
+            {
+                Vector4 lbg = _cfg.LetterBadgeBgColor;
+                if (ImGui.ColorEdit4("编号槽背景色", ref lbg, ImGuiColorEditFlags.AlphaBar)) { _cfg.LetterBadgeBgColor = lbg; c = true; }
+                Vector4 lfg = _cfg.LetterBadgeTextColor;
+                if (ImGui.ColorEdit4("编号槽文字色", ref lfg, ImGuiColorEditFlags.AlphaBar)) { _cfg.LetterBadgeTextColor = lfg; c = true; }
+            }
+        }
+
+        if (ImGui.TreeNodeEx("仇恨分档配色", ImGuiTreeNodeFlags.None))
+        {
+            Vector4 tTop = _cfg.ThreatTopColor;
+            if (ImGui.ColorEdit4("一仇/满仇颜色", ref tTop, ImGuiColorEditFlags.AlphaBar)) { _cfg.ThreatTopColor = tTop; c = true; }
+            Vector4 tHi = _cfg.ThreatHighColor;
+            if (ImGui.ColorEdit4("高仇恨颜色 (>=75%)", ref tHi, ImGuiColorEditFlags.AlphaBar)) { _cfg.ThreatHighColor = tHi; c = true; }
+            Vector4 tMid = _cfg.ThreatMidColor;
+            if (ImGui.ColorEdit4("中仇恨颜色 (>=50%)", ref tMid, ImGuiColorEditFlags.AlphaBar)) { _cfg.ThreatMidColor = tMid; c = true; }
+            Vector4 tLow = _cfg.ThreatLowColor;
+            if (ImGui.ColorEdit4("低仇恨颜色", ref tLow, ImGuiColorEditFlags.AlphaBar)) { _cfg.ThreatLowColor = tLow; c = true; }
+            ImGui.TreePop();
         }
 
         bool inv = _cfg.InvertEnmityForTank;
@@ -1886,10 +2391,28 @@ internal static class EnemyListSettingsUi
 
         ImGui.Separator();
         bool sel = _cfg.ShowSelectedIndicator;
-        if (ImGui.Checkbox("当前目标高亮竖条与边框", ref sel)) { _cfg.ShowSelectedIndicator = sel; c = true; }
-        ImGui.SameLine();
+        if (ImGui.Checkbox("当前目标选中指示器", ref sel)) { _cfg.ShowSelectedIndicator = sel; c = true; }
+        if (_cfg.ShowSelectedIndicator)
+        {
+            int slp = (int)_cfg.SelectedIndicatorPlacement;
+            ImGui.SetNextItemWidth(190f);
+            if (ImGui.Combo("选中样式", ref slp, Fmt.SelectedPlacementLabels, Fmt.SelectedPlacementLabels.Length)) { _cfg.SelectedIndicatorPlacement = (SelectedIndicatorPlacement)slp; c = true; }
+            if (_cfg.SelectedIndicatorPlacement != SelectedIndicatorPlacement.FullBorder)
+            {
+                float slw = _cfg.SelectedIndicatorWidth;
+                ImGui.SetNextItemWidth(170f);
+                if (UiWidgets.SliderFloat("指示条宽度 (px)", ref slw, 1f, 8f, "%.0f")) { _cfg.SelectedIndicatorWidth = slw; c = true; }
+            }
+            Vector4 sc = _cfg.SelectedIndicatorColor;
+            if (ImGui.ColorEdit4("选中高亮颜色", ref sc, ImGuiColorEditFlags.AlphaBar)) { _cfg.SelectedIndicatorColor = sc; c = true; }
+        }
         bool ft = _cfg.ShowFocusTag;
         if (ImGui.Checkbox("显示焦点标记", ref ft)) { _cfg.ShowFocusTag = ft; c = true; }
+        if (_cfg.ShowFocusTag)
+        {
+            Vector4 fc = _cfg.FocusTagColor;
+            if (ImGui.ColorEdit4("焦点目标文字色", ref fc, ImGuiColorEditFlags.AlphaBar)) { _cfg.FocusTagColor = fc; c = true; }
+        }
 
         return c;
     }
@@ -1910,7 +2433,9 @@ internal static class EnemyListSettingsUi
             c = true;
         }
         bool showIcon = _cfg.ShowCastIcon;
-        if (ImGui.Checkbox("左侧显示技能图标", ref showIcon)) { _cfg.ShowCastIcon = showIcon; c = true; }
+        if (ImGui.Checkbox("显示技能图标", ref showIcon)) { _cfg.ShowCastIcon = showIcon; c = true; }
+        bool showTime = _cfg.ShowCastTime;
+        if (ImGui.Checkbox("显示剩余时间", ref showTime)) { _cfg.ShowCastTime = showTime; c = true; }
 
         float h = _cfg.CastBarHeight;
         ImGui.SetNextItemWidth(180f);
@@ -1938,6 +2463,8 @@ internal static class EnemyListSettingsUi
 
         bool alert = _cfg.InterruptibleBorderAlert;
         if (ImGui.Checkbox("可打断读条时整行边框闪烁警示", ref alert)) { _cfg.InterruptibleBorderAlert = alert; c = true; }
+
+        c |= SettingsUiKit.DrawMiniCastFreedomBlock("el_cast", ref _cfg.CastBarOffsetX, ref _cfg.CastBarOffsetY, ref _cfg.CastBarNameFont, ref _cfg.CastBarTimeFont, ref _cfg.CastBarTextColor, ref _cfg.CastBarTimeColor, ref _cfg.CastBarOutlineColor, ref _cfg.CastBarTextEffect, ref _cfg.CastBarNameOffsetX, ref _cfg.CastBarNameOffsetY, ref _cfg.CastBarTimeOffsetX, ref _cfg.CastBarTimeOffsetY, ref _cfg.CastBarTextPaddingX, ref _cfg.CastBarIconCrop, ref _cfg.CastBarIconGap, ref _cfg.CastBarIconOnRight, _cfg.ShowCastTime);
 
         return c;
     }
@@ -1977,9 +2504,12 @@ internal static class EnemyListSettingsUi
 
         bool tm = _cfg.ShowStatusTimers;
         if (ImGui.Checkbox("显示剩余倒计时", ref tm)) { _cfg.ShowStatusTimers = tm; c = true; }
-        ImGui.SameLine();
+        bool stk = _cfg.ShowStatusStacks;
+        if (ImGui.Checkbox("叠加额外层数角标 (原生图标已自带)", ref stk)) { _cfg.ShowStatusStacks = stk; c = true; }
         bool tt = _cfg.ShowStatusTooltips;
         if (ImGui.Checkbox("悬停显示原生说明 Tooltip", ref tt)) { _cfg.ShowStatusTooltips = tt; c = true; }
+
+        c |= SettingsUiKit.DrawStatusFreedomBlock("el_st", ref _cfg.StatusOffsetX, ref _cfg.StatusOffsetY, ref _cfg.StatusIconCrop, _cfg.ShowStatusTimers, ref _cfg.StatusTimerFont, ref _cfg.StatusTimerFontSize, ref _cfg.StatusTimerPosition, ref _cfg.StatusTimerOffsetX, ref _cfg.StatusTimerOffsetY, ref _cfg.StatusTimerDecimalThreshold, ref _cfg.StatusTimerColor, ref _cfg.StatusTimerOutlineColor, ref _cfg.StatusTimerEffect, ref _cfg.StatusTimerUseLowWarningColor, ref _cfg.StatusTimerLowWarningThreshold, ref _cfg.StatusTimerLowWarningColor, ref _cfg.ShowStatusStacks, ref _cfg.StatusStackFont, ref _cfg.StatusStackFontSize, ref _cfg.StatusStackPosition, ref _cfg.StatusStackOffsetX, ref _cfg.StatusStackOffsetY, ref _cfg.StatusStackColor, ref _cfg.StatusStackOutlineColor, ref _cfg.StatusStackEffect);
 
         return c;
     }
@@ -1987,6 +2517,11 @@ internal static class EnemyListSettingsUi
         bool DrawTypographyTab()
     {
         bool c = false;
+
+        float pad = _cfg.TextPaddingX;
+        ImGui.SetNextItemWidth(190f);
+        if (UiWidgets.SliderFloat("条内文字左右边距 (px)", ref pad, 0f, 32f, "%.0f")) { _cfg.TextPaddingX = pad; c = true; }
+        ImGui.Separator();
 
         int nf = (int)_cfg.NameFont;
         ImGui.SetNextItemWidth(220f);
@@ -1997,10 +2532,15 @@ internal static class EnemyListSettingsUi
         int mnc = _cfg.MaxNameChars;
         ImGui.SetNextItemWidth(160f);
         if (UiWidgets.SliderInt("名字最大字符数 (0=不限)", ref mnc, 0, 40)) { _cfg.MaxNameChars = mnc; c = true; }
+        Vector4 nc = _cfg.NameColor;
+        if (ImGui.ColorEdit4("名字颜色", ref nc, ImGuiColorEditFlags.AlphaBar)) { _cfg.NameColor = nc; c = true; }
+        Vector4 noc = _cfg.NameOutlineColor;
+        if (ImGui.ColorEdit4("名字描边色", ref noc, ImGuiColorEditFlags.AlphaBar)) { _cfg.NameOutlineColor = noc; c = true; }
+        c |= SettingsUiKit.DrawTextFreedomBlock("el_nm", "名字锚点 / 对齐 / 偏移", ref _cfg.NameAnchor, ref _cfg.NameAlign, ref _cfg.NameEffect, ref _cfg.NameOffsetX, ref _cfg.NameOffsetY, -240f, 240f, -120f, 120f, true);
 
         ImGui.Separator();
         int hm = (int)_cfg.HpTextMode;
-        ImGui.SetNextItemWidth(230f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("血量文字模式", ref hm, HpTextModeLabels, HpTextModeLabels.Length)) { _cfg.HpTextMode = (EnemyHpTextMode)hm; c = true; }
         int hf = (int)_cfg.HpFont;
         ImGui.SetNextItemWidth(220f);
@@ -2008,6 +2548,11 @@ internal static class EnemyListSettingsUi
         int hfs = _cfg.HpFontSize;
         ImGui.SetNextItemWidth(160f);
         if (UiWidgets.SliderInt("血量字号", ref hfs, 6, 36)) { _cfg.HpFontSize = hfs; c = true; }
+        Vector4 hc = _cfg.HpColor;
+        if (ImGui.ColorEdit4("血量颜色", ref hc, ImGuiColorEditFlags.AlphaBar)) { _cfg.HpColor = hc; c = true; }
+        Vector4 hoc = _cfg.HpOutlineColor;
+        if (ImGui.ColorEdit4("血量描边色", ref hoc, ImGuiColorEditFlags.AlphaBar)) { _cfg.HpOutlineColor = hoc; c = true; }
+        c |= SettingsUiKit.DrawTextFreedomBlock("el_hp", "血量锚点 / 对齐 / 偏移", ref _cfg.HpAnchor, ref _cfg.HpAlign, ref _cfg.HpEffect, ref _cfg.HpOffsetX, ref _cfg.HpOffsetY, -240f, 240f, -120f, 120f, true);
 
         ImGui.Separator();
         ImGui.TextUnformatted("原生鼠标交互");
@@ -2136,9 +2681,7 @@ internal static class NamePlateSettingsUi
         float maxDist = _cfg.MaxDistance;
         ImGui.SetNextItemWidth(220f);
         if (UiWidgets.SliderFloat("非目标最大显示距离 (米)", ref maxDist, 15f, 100f, "%.0f")) { _cfg.MaxDistance = maxDist; c = true; }
-        float offY = _cfg.OffsetY;
-        ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.SliderFloat("全局垂直偏移 (px)", ref offY, -60f, 60f, "%.0f")) { _cfg.OffsetY = offY; c = true; }
+        c |= SettingsUiKit.DrawOffsetXY("np_glob", "全局敌对", ref _cfg.OffsetX, ref _cfg.OffsetY, -120f, 120f);
 
         return c;
     }
@@ -2180,49 +2723,78 @@ internal static class NamePlateSettingsUi
         float fw = _cfg.FriendlyWidth, fh = _cfg.FriendlyHeight;
         ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderFloat("细条宽度 (px)", ref fw, 50f, 180f, "%.0f")) { _cfg.FriendlyWidth = fw; c = true; }
-        ImGui.SameLine();
         ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderFloat("细条高度 (px)", ref fh, 4f, 16f, "%.0f")) { _cfg.FriendlyHeight = fh; c = true; }
 
         float fSc = _cfg.FriendlyScale, sSc = _cfg.SelfScale;
         ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderFloat("队友缩放倍率", ref fSc, 0.40f, 2.20f, "%.2f")) { _cfg.FriendlyScale = fSc; c = true; }
-        ImGui.SameLine();
         ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderFloat("自己缩放倍率", ref sSc, 0.40f, 2.20f, "%.2f")) { _cfg.SelfScale = sSc; c = true; }
         float fTgtMult = _cfg.FriendlyTargetScaleMultiplier;
         ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderFloat("选中友方放大倍率", ref fTgtMult, 0.80f, 1.60f, "%.2f")) { _cfg.FriendlyTargetScaleMultiplier = fTgtMult; c = true; }
+        c |= SettingsUiKit.DrawOffsetXY("np_frobj", "队友整体", ref _cfg.FriendlyOffsetX, ref _cfg.FriendlyOffsetY, -120f, 120f);
 
         int fFs = _cfg.FriendlyNameFontSize;
         ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderInt("队友名字号", ref fFs, 6, 36)) { _cfg.FriendlyNameFontSize = fFs; c = true; }
-        ImGui.SameLine();
         float fAlpha = _cfg.FriendlyAlpha;
         ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderFloat("透明度", ref fAlpha, 0.30f, 1.00f, "%.2f")) { _cfg.FriendlyAlpha = fAlpha; c = true; }
+
+        if (ImGui.TreeNodeEx("队友名字排版与颜色", ImGuiTreeNodeFlags.None))
+        {
+            bool useCustomFont = _cfg.FriendlyUseCustomFont;
+            if (ImGui.Checkbox("使用独立字体 (不随敌怪名称字体)", ref useCustomFont)) { _cfg.FriendlyUseCustomFont = useCustomFont; c = true; }
+            if (_cfg.FriendlyUseCustomFont)
+            {
+                int fnf = (int)_cfg.FriendlyNameFont;
+                ImGui.SetNextItemWidth(200f);
+                if (ImGui.Combo("队友字体", ref fnf, FontLabels, FontLabels.Length)) { _cfg.FriendlyNameFont = (CastFontChoice)fnf; c = true; }
+            }
+            Vector4 fnc = _cfg.FriendlyNameColor;
+            if (ImGui.ColorEdit4("默认队友名颜色", ref fnc, ImGuiColorEditFlags.AlphaBar)) { _cfg.FriendlyNameColor = fnc; c = true; }
+            Vector4 fnoc = _cfg.FriendlyNameOutlineColor;
+            if (ImGui.ColorEdit4("队友名描边色", ref fnoc, ImGuiColorEditFlags.AlphaBar)) { _cfg.FriendlyNameOutlineColor = fnoc; c = true; }
+            c |= SettingsUiKit.DrawTextFreedomBlock("np_frnm", "队友名锚点 / 对齐 / 偏移", ref _cfg.FriendlyNameAnchor, ref _cfg.FriendlyNameAlign, ref _cfg.FriendlyNameEffect, ref _cfg.FriendlyNameOffsetX, ref _cfg.FriendlyNameOffsetY, -160f, 160f, -80f, 80f, true);
+            ImGui.TreePop();
+        }
 
         bool showIcon = _cfg.FriendlyShowJobIcon;
         if (ImGui.Checkbox("显示职业图标", ref showIcon)) { _cfg.FriendlyShowJobIcon = showIcon; c = true; }
         if (_cfg.FriendlyShowJobIcon || _cfg.FriendlyStyle == FriendlyNamePlateStyle.IconOnly)
         {
-            ImGui.SameLine();
             float isz = _cfg.FriendlyJobIconSize;
-            ImGui.SetNextItemWidth(160f);
-            if (UiWidgets.SliderFloat("图标大小", ref isz, 10f, 36f, "%.0f px")) { _cfg.FriendlyJobIconSize = isz; c = true; }
-
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("图标大小", ref isz, 10f, 40f, "%.0f px")) { _cfg.FriendlyJobIconSize = isz; c = true; }
             int jiStyleIdx = (int)_cfg.FriendlyJobIconStyle;
-            ImGui.SetNextItemWidth(240f);
+            ImGui.SetNextItemWidth(210f);
             if (ImGui.Combo("职业图标样式", ref jiStyleIdx, JobPalette.JobIconStyleLabels, JobPalette.JobIconStyleLabels.Length))
             {
                 _cfg.FriendlyJobIconStyle = (JobIconStyle)jiStyleIdx;
                 c = true;
             }
+            int fip = (int)_cfg.FriendlyJobIconPlacement;
+            ImGui.SetNextItemWidth(200f);
+            if (ImGui.Combo("图标相对名字位置", ref fip, Fmt.FriendlyIconPlacementLabels, Fmt.FriendlyIconPlacementLabels.Length)) { _cfg.FriendlyJobIconPlacement = (FriendlyIconPlacement)fip; c = true; }
+            float fig = _cfg.FriendlyJobIconGap;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("图标与名字间距", ref fig, 0f, 20f, "%.0f px")) { _cfg.FriendlyJobIconGap = fig; c = true; }
+            float fCrop = _cfg.FriendlyJobIconCrop * 100f;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("方框图标裁切 (%)", ref fCrop, 0f, 25f, "%.1f%%")) { _cfg.FriendlyJobIconCrop = fCrop * 0.01f; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("np_fric", "职业图标", ref _cfg.FriendlyJobIconOffsetX, ref _cfg.FriendlyJobIconOffsetY, -80f, 80f);
         }
 
         ImGui.Separator();
         bool useJobCol = _cfg.FriendlyUseJobColor;
         if (ImGui.Checkbox("使用职业色染色", ref useJobCol)) { _cfg.FriendlyUseJobColor = useJobCol; c = true; }
+        if (!_cfg.FriendlyUseJobColor)
+        {
+            Vector4 fCol = _cfg.FriendlyColor;
+            if (ImGui.ColorEdit4("统一友方血条色", ref fCol, ImGuiColorEditFlags.AlphaBar)) { _cfg.FriendlyColor = fCol; c = true; }
+        }
         bool showShield = _cfg.FriendlyShowShieldBar;
         if (ImGui.Checkbox("在细条上显示吸收盾", ref showShield)) { _cfg.FriendlyShowShieldBar = showShield; c = true; }
         if (_cfg.FriendlyShowShieldBar)
@@ -2281,11 +2853,19 @@ internal static class NamePlateSettingsUi
         if (UiWidgets.SliderFloat("非目标透明度", ref nonAlpha, 0.30f, 1.00f, "%.2f")) { _cfg.NonTargetAlpha = nonAlpha; c = true; }
         bool arrows = _cfg.ShowTargetArrows;
         if (ImGui.Checkbox("当前目标两侧显示高亮竖条标记", ref arrows)) { _cfg.ShowTargetArrows = arrows; c = true; }
+        if (_cfg.ShowTargetArrows)
+        {
+            float aw = _cfg.TargetArrowWidth, ag = _cfg.TargetArrowGap;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("竖条宽度 (px)", ref aw, 1f, 10f, "%.0f")) { _cfg.TargetArrowWidth = aw; c = true; }
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("竖条间距 (px)", ref ag, 0f, 12f, "%.0f")) { _cfg.TargetArrowGap = ag; c = true; }
+        }
 
         ImGui.Separator();
         ImGui.TextUnformatted("材质、暗黑模式与仇恨染色");
         int texIdx = (int)_cfg.BarTexture;
-        ImGui.SetNextItemWidth(240f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("血条材质", ref texIdx, UiTextureLibrary.StyleLabels, UiTextureLibrary.StyleLabels.Length))
         {
             _cfg.BarTexture = (BarTextureStyle)texIdx;
@@ -2293,9 +2873,14 @@ internal static class NamePlateSettingsUi
         }
         bool dark = _cfg.DarkModeHealth;
         if (ImGui.Checkbox("暗黑血条模式", ref dark)) { _cfg.DarkModeHealth = dark; c = true; }
+        if (_cfg.DarkModeHealth)
+        {
+            Vector4 df = _cfg.DarkHealthFillColor;
+            if (ImGui.ColorEdit4("暗黑血条底色", ref df, ImGuiColorEditFlags.AlphaBar)) { _cfg.DarkHealthFillColor = df; c = true; }
+        }
 
         int cmIdx = (int)_cfg.ColorMode;
-        ImGui.SetNextItemWidth(240f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("血条染色策略", ref cmIdx, ColorModeLabels, ColorModeLabels.Length))
         {
             _cfg.ColorMode = (NamePlateColorMode)cmIdx;
@@ -2305,7 +2890,7 @@ internal static class NamePlateSettingsUi
         if (ImGui.Checkbox("坦克职业仇恨反色", ref invTank)) { _cfg.InvertEnmityForTank = invTank; c = true; }
 
         float bt = _cfg.BorderThickness;
-        ImGui.SetNextItemWidth(220f);
+        ImGui.SetNextItemWidth(200f);
         if (UiWidgets.SliderFloat("边框粗细", ref bt, 0f, 3f, "%.1f")) { _cfg.BorderThickness = bt; c = true; }
 
         Vector4 bg = _cfg.BackgroundColor;
@@ -2314,23 +2899,48 @@ internal static class NamePlateSettingsUi
         if (ImGui.ColorEdit4("默认边框色", ref bc, ImGuiColorEditFlags.AlphaBar)) { _cfg.BorderColor = bc; c = true; }
         Vector4 tc = _cfg.TargetBorderColor;
         if (ImGui.ColorEdit4("目标边框 / 箭头色", ref tc, ImGuiColorEditFlags.AlphaBar)) { _cfg.TargetBorderColor = tc; c = true; }
+        Vector4 fbc = _cfg.FocusBorderColor;
+        if (ImGui.ColorEdit4("焦点边框色", ref fbc, ImGuiColorEditFlags.AlphaBar)) { _cfg.FocusBorderColor = fbc; c = true; }
         Vector4 hc = _cfg.HostileColor;
         if (ImGui.ColorEdit4("基础敌对色", ref hc, ImGuiColorEditFlags.AlphaBar)) { _cfg.HostileColor = hc; c = true; }
         Vector4 tSec = _cfg.TankSecureColor;
         if (ImGui.ColorEdit4("坦克稳仇色", ref tSec, ImGuiColorEditFlags.AlphaBar)) { _cfg.TankSecureColor = tSec; c = true; }
         Vector4 tLost = _cfg.TankLostColor;
         if (ImGui.ColorEdit4("坦克丢仇警示色", ref tLost, ImGuiColorEditFlags.AlphaBar)) { _cfg.TankLostColor = tLost; c = true; }
+        if (ImGui.TreeNodeEx("DPS/治疗仇恨分档色", ImGuiTreeNodeFlags.None))
+        {
+            Vector4 tt = _cfg.ThreatTopColor;
+            if (ImGui.ColorEdit4("一仇/满仇颜色", ref tt, ImGuiColorEditFlags.AlphaBar)) { _cfg.ThreatTopColor = tt; c = true; }
+            Vector4 th = _cfg.ThreatHighColor;
+            if (ImGui.ColorEdit4("高仇恨颜色 (>=75%)", ref th, ImGuiColorEditFlags.AlphaBar)) { _cfg.ThreatHighColor = th; c = true; }
+            Vector4 tm = _cfg.ThreatMidColor;
+            if (ImGui.ColorEdit4("中仇恨颜色 (>=50%)", ref tm, ImGuiColorEditFlags.AlphaBar)) { _cfg.ThreatMidColor = tm; c = true; }
+            ImGui.TreePop();
+        }
 
         ImGui.Separator();
         bool trail = _cfg.ShowDamageTrail;
         if (ImGui.Checkbox("显示延迟掉血残影", ref trail)) { _cfg.ShowDamageTrail = trail; c = true; }
+        if (_cfg.ShowDamageTrail)
+        {
+            float ts = _cfg.DamageTrailSpeed;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("残影追赶速度", ref ts, 1f, 12f, "%.1f")) { _cfg.DamageTrailSpeed = ts; c = true; }
+            Vector4 tCol = _cfg.DamageTrailColor;
+            if (ImGui.ColorEdit4("残影颜色", ref tCol, ImGuiColorEditFlags.AlphaBar)) { _cfg.DamageTrailColor = tCol; c = true; }
+        }
         bool exMark = _cfg.ShowExecuteMarker;
         if (ImGui.Checkbox("显示斩杀线刻度", ref exMark)) { _cfg.ShowExecuteMarker = exMark; c = true; }
         if (exMark)
         {
             float exPct = _cfg.ExecuteThresholdPercent;
-            ImGui.SetNextItemWidth(220f);
+            ImGui.SetNextItemWidth(200f);
             if (UiWidgets.SliderFloat("斩杀线百分比 (%)", ref exPct, 5f, 50f, "%.0f%%")) { _cfg.ExecuteThresholdPercent = exPct; c = true; }
+            float exW = _cfg.ExecuteMarkerWidth;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("斩杀线粗细 (px)", ref exW, 1f, 6f, "%.0f")) { _cfg.ExecuteMarkerWidth = exW; c = true; }
+            Vector4 exCol = _cfg.ExecuteMarkerColor;
+            if (ImGui.ColorEdit4("斩杀线颜色", ref exCol, ImGuiColorEditFlags.AlphaBar)) { _cfg.ExecuteMarkerColor = exCol; c = true; }
         }
 
         return c;
@@ -2346,24 +2956,47 @@ internal static class NamePlateSettingsUi
         bool hideHudCast = _cfg.HideVanillaHudTargetCastBar;
         if (ImGui.Checkbox("同时隐藏原生目标栏咏唱条 (_TargetInfoCastBar / 合并目标)", ref hideHudCast)) { _cfg.HideVanillaHudTargetCastBar = hideHudCast; c = true; }
         bool icon = _cfg.ShowCastIcon;
-        if (ImGui.Checkbox("左侧显示技能图标", ref icon)) { _cfg.ShowCastIcon = icon; c = true; }
+        if (ImGui.Checkbox("显示技能图标", ref icon)) { _cfg.ShowCastIcon = icon; c = true; }
+        bool showTime = _cfg.ShowCastTime;
+        if (ImGui.Checkbox("显示剩余时间", ref showTime)) { _cfg.ShowCastTime = showTime; c = true; }
         bool pulse = _cfg.InterruptiblePulseAlert;
         if (ImGui.Checkbox("可打断技能红框闪烁", ref pulse)) { _cfg.InterruptiblePulseAlert = pulse; c = true; }
 
+        float cw = _cfg.CastBarWidth;
+        ImGui.SetNextItemWidth(200f);
+        if (UiWidgets.SliderFloat("咏唱条宽度 (0=同血条)", ref cw, 0f, 320f, "%.0f")) { _cfg.CastBarWidth = cw; c = true; }
         float h = _cfg.CastBarHeight;
-        ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.SliderFloat("咏唱条高度", ref h, 7f, 22f, "%.0f")) { _cfg.CastBarHeight = h; c = true; }
+        ImGui.SetNextItemWidth(200f);
+        if (UiWidgets.SliderFloat("咏唱条高度", ref h, 7f, 28f, "%.0f")) { _cfg.CastBarHeight = h; c = true; }
         float gap = _cfg.CastBarGap;
-        ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.SliderFloat("与血条间距", ref gap, 0f, 10f, "%.0f")) { _cfg.CastBarGap = gap; c = true; }
+        ImGui.SetNextItemWidth(200f);
+        if (UiWidgets.SliderFloat("与血条间距", ref gap, 0f, 20f, "%.0f")) { _cfg.CastBarGap = gap; c = true; }
         int fs = _cfg.CastFontSize;
-        ImGui.SetNextItemWidth(220f);
+        ImGui.SetNextItemWidth(180f);
         if (UiWidgets.SliderInt("咏唱字号", ref fs, 6, 28)) { _cfg.CastFontSize = fs; c = true; }
 
         Vector4 cc = _cfg.CastBarColor;
         if (ImGui.ColorEdit4("普通咏唱颜色", ref cc, ImGuiColorEditFlags.AlphaBar)) { _cfg.CastBarColor = cc; c = true; }
         Vector4 ic = _cfg.InterruptibleCastColor;
         if (ImGui.ColorEdit4("可打断咏唱颜色", ref ic, ImGuiColorEditFlags.AlphaBar)) { _cfg.InterruptibleCastColor = ic; c = true; }
+
+        if (_cfg.ShowCastIcon && ImGui.TreeNodeEx("独立技能图标位置与大小", ImGuiTreeNodeFlags.None))
+        {
+            bool icRight = _cfg.CastIconOnRight;
+            if (ImGui.Checkbox("图标放在咏唱条右侧", ref icRight)) { _cfg.CastIconOnRight = icRight; c = true; }
+            float cis = _cfg.CastIconSize;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("图标大小 (0=自动)", ref cis, 0f, 44f, "%.0f px")) { _cfg.CastIconSize = cis; c = true; }
+            float cig = _cfg.CastIconGap;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("与咏唱条间距 (px)", ref cig, 0f, 20f, "%.0f")) { _cfg.CastIconGap = cig; c = true; }
+            float cic = _cfg.CastIconCrop * 100f;
+            ImGui.SetNextItemWidth(190f);
+            if (UiWidgets.SliderFloat("图标裁切 (%)", ref cic, 0f, 25f, "%.1f%%")) { _cfg.CastIconCrop = cic * 0.01f; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("np_cic", "图标", ref _cfg.CastIconOffsetX, ref _cfg.CastIconOffsetY, -80f, 80f);
+            ImGui.TreePop();
+        }
+        c |= SettingsUiKit.DrawMiniCastFreedomBlock("np_cast", ref _cfg.CastBarOffsetX, ref _cfg.CastBarOffsetY, ref _cfg.CastBarNameFont, ref _cfg.CastBarTimeFont, ref _cfg.CastBarTextColor, ref _cfg.CastBarTimeColor, ref _cfg.CastBarOutlineColor, ref _cfg.CastBarTextEffect, ref _cfg.CastBarNameOffsetX, ref _cfg.CastBarNameOffsetY, ref _cfg.CastBarTimeOffsetX, ref _cfg.CastBarTimeOffsetY, ref _cfg.CastBarTextPaddingX, ref _cfg.CastBarIconCrop, ref _cfg.CastBarIconGap, ref _cfg.CastBarIconOnRight, _cfg.ShowCastTime, showInlineIconControls: false);
 
         return c;
     }
@@ -2379,23 +3012,31 @@ internal static class NamePlateSettingsUi
         if (ImGui.Checkbox("显示关键团减与增伤", ref mit)) { _cfg.ShowKeyRaidMitigations = mit; c = true; }
         bool timer = _cfg.ShowStatusTimers;
         if (ImGui.Checkbox("显示图标剩余时间", ref timer)) { _cfg.ShowStatusTimers = timer; c = true; }
+        bool stk = _cfg.ShowStatusStacks;
+        if (ImGui.Checkbox("叠加额外层数角标 (原生图标已自带)", ref stk)) { _cfg.ShowStatusStacks = stk; c = true; }
+
+        int sAnc = (int)_cfg.StatusAnchor;
+        ImGui.SetNextItemWidth(200f);
+        if (ImGui.Combo("图标条停靠位置", ref sAnc, Fmt.NamePlateStatusAnchorLabels, Fmt.NamePlateStatusAnchorLabels.Length)) { _cfg.StatusAnchor = (NamePlateStatusAnchor)sAnc; c = true; }
 
         int styleIdx = (int)_cfg.StatusIconStyle;
-        ImGui.SetNextItemWidth(240f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("图标比例模式", ref styleIdx, StatusIconStyleLabels, StatusIconStyleLabels.Length))
         {
             _cfg.StatusIconStyle = (PartyStatusIconStyle)styleIdx;
             c = true;
         }
         int maxS = _cfg.MaxStatusIcons;
-        ImGui.SetNextItemWidth(220f);
+        ImGui.SetNextItemWidth(200f);
         if (UiWidgets.SliderInt("最大图标数量", ref maxS, 1, 4)) { _cfg.MaxStatusIcons = maxS; c = true; }
         float sz = _cfg.StatusIconSize;
-        ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.SliderFloat("图标高度", ref sz, 14f, 30f, "%.0f")) { _cfg.StatusIconSize = sz; c = true; }
+        ImGui.SetNextItemWidth(200f);
+        if (UiWidgets.SliderFloat("图标高度", ref sz, 14f, 32f, "%.0f")) { _cfg.StatusIconSize = sz; c = true; }
         float gap = _cfg.StatusIconGap;
-        ImGui.SetNextItemWidth(220f);
-        if (UiWidgets.SliderFloat("图标间距", ref gap, 0f, 8f, "%.0f")) { _cfg.StatusIconGap = gap; c = true; }
+        ImGui.SetNextItemWidth(200f);
+        if (UiWidgets.SliderFloat("图标间距", ref gap, 0f, 10f, "%.0f")) { _cfg.StatusIconGap = gap; c = true; }
+
+        c |= SettingsUiKit.DrawStatusFreedomBlock("np_st", ref _cfg.StatusOffsetX, ref _cfg.StatusOffsetY, ref _cfg.StatusIconCrop, _cfg.ShowStatusTimers, ref _cfg.StatusTimerFont, ref _cfg.StatusTimerFontSize, ref _cfg.StatusTimerPosition, ref _cfg.StatusTimerOffsetX, ref _cfg.StatusTimerOffsetY, ref _cfg.StatusTimerDecimalThreshold, ref _cfg.StatusTimerColor, ref _cfg.StatusTimerOutlineColor, ref _cfg.StatusTimerEffect, ref _cfg.StatusTimerUseLowWarningColor, ref _cfg.StatusTimerLowWarningThreshold, ref _cfg.StatusTimerLowWarningColor, ref _cfg.ShowStatusStacks, ref _cfg.StatusStackFont, ref _cfg.StatusStackFontSize, ref _cfg.StatusStackPosition, ref _cfg.StatusStackOffsetX, ref _cfg.StatusStackOffsetY, ref _cfg.StatusStackColor, ref _cfg.StatusStackOutlineColor, ref _cfg.StatusStackEffect);
 
         ImGui.TextDisabled("多层数状态直接调用游戏原生带层数图标。");
         return c;
@@ -2406,12 +3047,26 @@ internal static class NamePlateSettingsUi
         bool c = false;
         int ls = (int)_cfg.LayoutStyle;
         ImGui.SetNextItemWidth(220f);
-        if (ImGui.Combo("名牌排版样式", ref ls, LayoutStyleLabels, LayoutStyleLabels.Length)) { _cfg.LayoutStyle = (NamePlateLayoutStyle)ls; c = true; }
+        if (ImGui.Combo("名牌默认排版", ref ls, LayoutStyleLabels, LayoutStyleLabels.Length)) { _cfg.LayoutStyle = (NamePlateLayoutStyle)ls; c = true; }
+        float pad = _cfg.TextPaddingX;
+        ImGui.SetNextItemWidth(190f);
+        if (UiWidgets.SliderFloat("条内文字左右边距 (px)", ref pad, 0f, 24f, "%.0f")) { _cfg.TextPaddingX = pad; c = true; }
 
+        ImGui.Separator();
         bool showName = _cfg.ShowName;
         if (ImGui.Checkbox("显示单位名称", ref showName)) { _cfg.ShowName = showName; c = true; }
         bool showNameIcon = _cfg.ShowNameIcon;
         if (ImGui.Checkbox("显示原版敌怪小标志", ref showNameIcon)) { _cfg.ShowNameIcon = showNameIcon; c = true; }
+        if (_cfg.ShowNameIcon)
+        {
+            float nis = _cfg.NameIconSize;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("标志大小 (0=自动)", ref nis, 0f, 36f, "%.0f px")) { _cfg.NameIconSize = nis; c = true; }
+            float nig = _cfg.NameIconGap;
+            ImGui.SetNextItemWidth(180f);
+            if (UiWidgets.SliderFloat("标志间距 (px)", ref nig, 0f, 16f, "%.0f px")) { _cfg.NameIconGap = nig; c = true; }
+            c |= SettingsUiKit.DrawOffsetXY("np_nic", "敌怪标志", ref _cfg.NameIconOffsetX, ref _cfg.NameIconOffsetY, -80f, 80f);
+        }
         bool showLv = _cfg.ShowLevel;
         if (ImGui.Checkbox("显示等级前缀", ref showLv)) { _cfg.ShowLevel = showLv; c = true; }
         bool showLtr = _cfg.ShowTargetLetter;
@@ -2421,12 +3076,17 @@ internal static class NamePlateSettingsUi
         ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("名称字体", ref nFont, FontLabels, FontLabels.Length)) { _cfg.NameFont = (CastFontChoice)nFont; c = true; }
         int nFs = _cfg.NameFontSize;
-        ImGui.SetNextItemWidth(220f);
+        ImGui.SetNextItemWidth(200f);
         if (UiWidgets.SliderInt("名称字号", ref nFs, 6, 36)) { _cfg.NameFontSize = nFs; c = true; }
+        Vector4 nc = _cfg.NameColor;
+        if (ImGui.ColorEdit4("默认名称颜色", ref nc, ImGuiColorEditFlags.AlphaBar)) { _cfg.NameColor = nc; c = true; }
+        Vector4 noc = _cfg.NameOutlineColor;
+        if (ImGui.ColorEdit4("名称描边色", ref noc, ImGuiColorEditFlags.AlphaBar)) { _cfg.NameOutlineColor = noc; c = true; }
+        c |= SettingsUiKit.DrawTextFreedomBlock("np_nm", "名称锚点 / 对齐 / 偏移", ref _cfg.NameAnchor, ref _cfg.NameAlign, ref _cfg.NameEffect, ref _cfg.NameOffsetX, ref _cfg.NameOffsetY, -200f, 200f, -100f, 100f, true);
 
         ImGui.Separator();
         int hpMode = (int)_cfg.HpTextMode;
-        ImGui.SetNextItemWidth(240f);
+        ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("血量文字格式", ref hpMode, HpTextModeLabels, HpTextModeLabels.Length))
         {
             _cfg.HpTextMode = (NamePlateHpTextMode)hpMode;
@@ -2436,15 +3096,13 @@ internal static class NamePlateSettingsUi
         ImGui.SetNextItemWidth(220f);
         if (ImGui.Combo("血量字体", ref hFont, FontLabels, FontLabels.Length)) { _cfg.HpFont = (CastFontChoice)hFont; c = true; }
         int hFs = _cfg.HpFontSize;
-        ImGui.SetNextItemWidth(220f);
+        ImGui.SetNextItemWidth(200f);
         if (UiWidgets.SliderInt("血量字号", ref hFs, 6, 36)) { _cfg.HpFontSize = hFs; c = true; }
-
-        Vector4 nc = _cfg.NameColor;
-        if (ImGui.ColorEdit4("默认名称颜色", ref nc, ImGuiColorEditFlags.AlphaBar)) { _cfg.NameColor = nc; c = true; }
         Vector4 hc = _cfg.HpColor;
         if (ImGui.ColorEdit4("血量文字颜色", ref hc, ImGuiColorEditFlags.AlphaBar)) { _cfg.HpColor = hc; c = true; }
-        Vector4 oc = _cfg.TextOutlineColor;
-        if (ImGui.ColorEdit4("文字描边颜色", ref oc, ImGuiColorEditFlags.AlphaBar)) { _cfg.TextOutlineColor = oc; c = true; }
+        Vector4 hoc = _cfg.HpOutlineColor;
+        if (ImGui.ColorEdit4("血量描边色", ref hoc, ImGuiColorEditFlags.AlphaBar)) { _cfg.HpOutlineColor = hoc; c = true; }
+        c |= SettingsUiKit.DrawTextFreedomBlock("np_hp", "血量锚点 / 对齐 / 偏移", ref _cfg.HpAnchor, ref _cfg.HpAlign, ref _cfg.HpEffect, ref _cfg.HpOffsetX, ref _cfg.HpOffsetY, -200f, 200f, -100f, 100f, true);
 
         return c;
     }

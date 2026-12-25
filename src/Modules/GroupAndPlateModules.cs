@@ -370,28 +370,38 @@ var sig = new StateSig(psa, psb);
 if (sig == r.Sig && !dC && !r.JIc.PendingCrop && !r.Cast.Ic.PendingCrop && !r.Sts.PendingCrop) continue;
 r.Sig = sig;
 r.Alpha = inZ ? 1 : Fmt.Clamp(Cfg.OutOfZoneAlpha, .25f, 1, .55f);
-var bCol = inv == 2 && Cfg.EnableInvulnHighlight ? Cfg.WalkingDeadBorderColor : di && Cfg.EnableDispellableRowHighlight ? Cfg.DispellableHighlightColor : inv == 1 && Cfg.EnableInvulnHighlight ? Cfg.InvulnBorderColor : Cfg.EnableLowHpAlert && inZ && !dead && hpP * 100 <= Cfg.LowHpThresholdPct ? Cfg.LowHpBorderColor : Cfg.BorderColor;
+var bCol = inv == 2 && Cfg.EnableInvulnHighlight ? Cfg.WalkingDeadBorderColor : di && Cfg.EnableDispellableRowHighlight ? Cfg.DispellableHighlightColor : inv == 1 && Cfg.EnableInvulnHighlight ? Cfg.InvulnBorderColor : Cfg.EnableLowHpAlert && inZ && !dead && hpP * 100 <= Cfg.LowHpThresholdPct ? Cfg.LowHpBorderColor : Cfg.ShowSelectedIndicator && sel && Cfg.SelectedIndicatorPlacement == SelectedIndicatorPlacement.FullBorder ? Cfg.SelectedIndicatorColor : Cfg.BorderColor;
 r.Out.Set(0, 0, rW, rH, bCol);
 float inH = MathF.Max(10, rH - bw * 2), bX = bw, bW = MathF.Max(40, rW - bw * 2);
 if (Cfg.ShowJobIcon || Cfg.ShowEnmityRank || Cfg.ShowEnmityBar)
 {
-float sw = MathF.Max(inH, MathF.Round(24 * sc)), eH = Cfg.ShowEnmityBar ? MathF.Max(2, MathF.Round(3 * sc)) : 0, iH = MathF.Max(8, inH - eH);
+float sw = Cfg.JobSlotWidth > .5f ? MathF.Max(10, MathF.Round(Cfg.JobSlotWidth * sc)) : MathF.Max(inH, MathF.Round(24 * sc));
+float eH = Cfg.ShowEnmityBar ? MathF.Max(2, MathF.Round(Fmt.Clamp(Cfg.EnmityBarHeight, 1, 12, 3) * sc)) : 0, iH = MathF.Max(8, inH - eH);
 r.LBg.Set(bw, bw, sw, inH, Cfg.BackgroundColor);
 r.LDiv.Set(bw + sw, bw, bw, inH, bCol);
 if (Cfg.ShowJobIcon && job > 0)
 {
 bool gl = Cfg.JobIconStyle == JobIconStyle.GlowingTransparent;
-float sd = MathF.Min(sw, iH);
-r.JIc.Set(gl ? MathF.Round(bw + (sw - sd) * .5f) : bw, gl ? MathF.Round(bw + (iH - sd) * .5f) : bw, gl ? sd : sw, gl ? sd : iH, JobPalette.JobIconId(job, Cfg.JobIconStyle), gl ? 0 : Cfg.JobIconCrop, !gl, dead ? new(.55f, .55f, .58f, .85f) : Vector4.One);
+bool customSz = gl || Cfg.JobIconSize > .5f;
+float sd = Cfg.JobIconSize > .5f ? MathF.Max(8, MathF.Round(Cfg.JobIconSize * sc)) : MathF.Min(sw, iH);
+float jix = MathF.Round((customSz ? bw + (sw - sd) * .5f : bw) + Cfg.JobIconOffsetX * sc);
+float jiy = MathF.Round((customSz ? bw + (iH - sd) * .5f : bw) + Cfg.JobIconOffsetY * sc);
+r.JIc.Set(jix, jiy, customSz ? sd : sw, customSz ? sd : iH, JobPalette.JobIconId(job, Cfg.JobIconStyle), gl ? 0 : Cfg.JobIconCrop, !gl, dead ? new(.55f, .55f, .58f, .85f) : Vector4.One);
 }
 else r.JIc.Vis(false);
 var ec = rk == 1 ? Cfg.EnmityTopColor : rk == 2 ? Cfg.EnmitySecondColor : Cfg.EnmityOtherColor;
 if (Cfg.ShowEnmityRank && rk > 0)
 {
-uint eF = (uint)Math.Clamp(MathF.Round(11 * sc), 9, 18);
+uint eF = (uint)Math.Clamp(MathF.Round(Cfg.EnmityRankFontSize * sc), 6, 32);
 float bs = MathF.Max(MathF.Round(eF * 1.05f), MathF.Round(11 * sc));
-r.EnmB.Set(bw, bw, bs, bs, new(.04f, .05f, .08f, .88f));
-r.EnmT.Set(bw, bw - MathF.Round(sc), bs, bs + MathF.Round(2 * sc), rk == 1 ? "A" : Fmt.Int(rk), FontType.MiedingerMed, eF, AlignmentType.Center, ec, new(0, 0, 0, 1));
+var (ebx, eby) = Cfg.EnmityRankAnchor switch
+{
+CornerAnchor.TopRight => (bw + sw - bs, bw), CornerAnchor.BottomLeft => (bw, bw + iH - bs), CornerAnchor.BottomRight => (bw + sw - bs, bw + iH - bs), CornerAnchor.Center => (bw + (sw - bs) * .5f, bw + (iH - bs) * .5f), _ => (bw, bw)
+};
+ebx = MathF.Round(ebx + Cfg.EnmityRankOffsetX * sc);
+eby = MathF.Round(eby + Cfg.EnmityRankOffsetY * sc);
+r.EnmB.Set(ebx, eby, bs, bs, Cfg.EnmityRankBgColor);
+r.EnmT.Set(ebx, eby - MathF.Round(sc), bs, bs + MathF.Round(2 * sc), rk == 1 ? "A" : Fmt.Int(rk), Fmt.Ft(Cfg.EnmityRankFont), eF, AlignmentType.Center, ec, new(0, 0, 0, 1));
 }
 else
 {
@@ -448,10 +458,16 @@ if (rep || mOv || outC)
 float ow = MathF.Round(Cfg.CastBarOutsideWidth * sc), gp = MathF.Round(Cfg.CastBarOutsideGap * sc);
 float oh = MathF.Min(rH, MathF.Max(12, MathF.Round((Cfg.CastBarHeight + 4) * sc) + bw * 2));
 if (outC) shW = ow + gp;
-r.Cast.Set(outC ? (Cfg.CastBarStyle == PartyCastBarStyle.OutsideLeft ? -ow - gp : rW + gp) + bw : bX, outC ? MathF.Round((rH - oh) * .5f) + bw : bw + hpH + botD, outC ? ow - bw * 2 : bW, outC ? oh - bw * 2 : botH, bw, outC, bCol, Cfg.BackgroundColor, cCol, bTx, cP, Cfg.CastBarShowIcon ? cIc : 0, cD, Cfg.CastBarShowTime ? Fmt.Tenth(cR) : "", Fs(Cfg.CastBarFontSize, sc, 44), sc, !mOv);
+var mcSt = Cfg.ToMiniCastStyle();
+float cOx = MathF.Round(Cfg.CastBarOffsetX * sc), cOy = MathF.Round(Cfg.CastBarOffsetY * sc);
+r.Cast.Set((outC ? (Cfg.CastBarStyle == PartyCastBarStyle.OutsideLeft ? -ow - gp : rW + gp) + bw : bX) + cOx, (outC ? MathF.Round((rH - oh) * .5f) + bw : bw + hpH + botD) + cOy, outC ? ow - bw * 2 : bW, outC ? oh - bw * 2 : botH, bw, outC, bCol, Cfg.BackgroundColor, cCol, bTx, cP, Cfg.CastBarShowIcon ? cIc : 0, cD, Cfg.CastBarShowTime ? Fmt.Tenth(cR) : "", Fs(Cfg.CastBarFontSize, sc, 44), sc, !mOv, in mcSt);
 }
 else r.Cast.Hide();
-if (Cfg.ShowSelectedIndicator && sel) r.Sel.Set(bX, bw, MathF.Max(2, MathF.Round(2 * sc)), inH, Cfg.SelectedIndicatorColor);
+if (Cfg.ShowSelectedIndicator && sel && Cfg.SelectedIndicatorPlacement != SelectedIndicatorPlacement.FullBorder)
+{
+float slW = MathF.Max(1, MathF.Round(MathF.Max(1f, Cfg.SelectedIndicatorWidth) * sc));
+r.Sel.Set(Cfg.SelectedIndicatorPlacement == SelectedIndicatorPlacement.RightInside ? bX + bW - slW : bX, bw, slW, inH, Cfg.SelectedIndicatorColor);
+}
 else r.Sel.Vis(false);
 uint nFs = Fs(Cfg.NameFontSize, sc), hFs = Fs(Cfg.HpFontSize, sc);
 string dn = mOv ? (Cfg.CastBarShowTime ? $"{cD} ({Fmt.Tenth(cR)})" : cD) : Cfg.MaxNameChars > 0 && nm.Length > Cfg.MaxNameChars ? nm[..Cfg.MaxNameChars] : nm;
@@ -460,14 +476,29 @@ string hpS = ov.Length > 0 ? ov : Cfg.HpTextMode switch
 {
 PartyHpTextMode.Hidden => "", PartyHpTextMode.PercentAndShield => $"{Fmt.Pct((int)MathF.Round(hpP * 100))}{sfx}", PartyHpTextMode.DeficitOrPercent => hp >= mHp ? $"100%{sfx}" : $"-{Fmt.Abbrev(mHp - hp)}{sfx}", _ => $"{Fmt.Abbrev(hp)}{sfx}"
 };
-float pad = MathF.Round(5 * sc), hw = hpS.Length > 0 ? Fmt.EstimateTextWidth(hpS, hFs, 8 * sc, 30 * sc, bW * .58f) : 0;
+float pad = MathF.Round(Cfg.TextPaddingX * sc), hw = hpS.Length > 0 ? Fmt.EstimateTextWidth(hpS, hFs, 8 * sc, 30 * sc, bW * .58f) : 0;
 float tH = MathF.Max(hpH, MathF.Max(nFs, hFs) + 4), tY = MathF.Round(bw + (hpH - tH) * .5f);
-r.Nm.Set(bX + pad, tY, MathF.Max(24, bW - pad * 2 - (hw > 0 ? hw + 2 : 0)), tH, dn, Fmt.Ft(Cfg.NameFont), nFs, AlignmentType.Left, mOv ? JobPalette.Lift(cCol, .25f) : Cfg.DarkModeHealth && !dead && job > 0 ? JobPalette.RdColor(job) : Cfg.NameColor, Cfg.TextOutlineColor, true);
-if (hpS.Length > 0) r.Hp.Set(bX + bW - hw - pad, tY, hw, tH, hpS, Fmt.Ft(Cfg.HpFont), hFs, AlignmentType.Right, Cfg.HpColor, Cfg.TextOutlineColor);
+var nmCol = mOv ? JobPalette.Lift(cCol, .25f) : Cfg.DarkModeHealth && !dead && job > 0 ? JobPalette.RdColor(job) : Cfg.NameColor;
+if (Cfg.NameAnchor == FrameAnchor.Auto) r.Nm.Set(MathF.Round(bX + pad + Cfg.NameOffsetX * sc), MathF.Round(tY + Cfg.NameOffsetY * sc), MathF.Max(24, bW - pad * 2 - (hw > 0 && Cfg.HpAnchor == FrameAnchor.Auto ? hw + 2 : 0)), tH, dn, Fmt.Ft(Cfg.NameFont), nFs, Fmt.Al(Cfg.NameAlign, AlignmentType.Left), nmCol, Cfg.NameOutlineColor, true, Cfg.NameEffect);
+else
+{
+TextLayout.Resolve(Cfg.NameAnchor, Cfg.NameAlign, bX, bw, bW, hpH, 0, 0, rW, rH, pad, sc, nFs, Fmt.EstimateTextWidth(dn, nFs, 6 * sc, 24 * sc, bW + 80 * sc), true, Cfg.NameOffsetX, Cfg.NameOffsetY, out float nx, out float ny, out float nw, out float nh, out var nAl);
+r.Nm.Set(nx, ny, nw, nh, dn, Fmt.Ft(Cfg.NameFont), nFs, nAl, nmCol, Cfg.NameOutlineColor, true, Cfg.NameEffect);
+}
+if (hpS.Length > 0)
+{
+if (Cfg.HpAnchor == FrameAnchor.Auto) r.Hp.Set(MathF.Round(bX + bW - hw - pad + Cfg.HpOffsetX * sc), MathF.Round(tY + Cfg.HpOffsetY * sc), hw, tH, hpS, Fmt.Ft(Cfg.HpFont), hFs, Fmt.Al(Cfg.HpAlign, AlignmentType.Right), Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+else
+{
+TextLayout.Resolve(Cfg.HpAnchor, Cfg.HpAlign, bX, bw, bW, hpH, 0, 0, rW, rH, pad, sc, hFs, hw, false, Cfg.HpOffsetX, Cfg.HpOffsetY, out float hx, out float hy, out float hw2, out float hh2, out var hAl);
+r.Hp.Set(hx, hy, hw2, hh2, hpS, Fmt.Ft(Cfg.HpFont), hFs, hAl, Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+}
+}
 else r.Hp.Vis(false);
 float ss = outC && ((Cfg.CastBarStyle == PartyCastBarStyle.OutsideRight && Cfg.StatusPosition == PartyStatusPosition.RightOfBar) || (Cfg.CastBarStyle == PartyCastBarStyle.OutsideLeft && Cfg.StatusPosition == PartyStatusPosition.LeftOfBar)) ? shW : 0;
 int lm = Cfg.StatusPosition == PartyStatusPosition.LeftOfBar ? 1 : Cfg.StatusPosition == PartyStatusPosition.InsideBottomRight ? 2 : 0;
-cChg |= r.Sts.Update(_st, Cfg.ShowStatusIcons ? stC : 0, lm == 1 ? -ss : lm == 2 ? rW - bw : rW + ss + 3 * sc, lm == 2 ? rH : rH * .5f, MathF.Max(14, MathF.Round(Cfg.StatusIconSize * sc)), MathF.Round(Cfg.StatusIconGap * sc), sc, Cfg.StatusIconStyle, lm, Cfg.BorderColor, Cfg.DispellableHighlightColor, Cfg.InvulnBorderColor, Cfg.ShowStatusTimers, Cfg.ShowStatusTooltips, dC, Cfg);
+var stSt = Cfg.ToStatusStyle();
+cChg |= r.Sts.Update(_st, Cfg.ShowStatusIcons ? stC : 0, lm == 1 ? -ss : lm == 2 ? rW - bw : rW + ss + 3 * sc, lm == 2 ? rH : rH * .5f, MathF.Max(14, MathF.Round(Cfg.StatusIconSize * sc)), MathF.Round(Cfg.StatusIconGap * sc), sc, Cfg.StatusIconStyle, lm, Cfg.BorderColor, Cfg.DispellableHighlightColor, Cfg.InvulnBorderColor, Cfg.ShowStatusTimers, Cfg.ShowStatusTooltips, dC, in stSt);
 }
 VanillaHudAnchor.SyncCol(Root, ref _cSync, cChg);
 }
@@ -782,7 +813,7 @@ r.Out.Set(0, 0, rW, rH, bCol);
 float hpAH = MathF.Max(10, bH - bw * 2), fH = MathF.Max(hpAH, rH - bw * 2), bX = bw, bW = MathF.Max(40, rW - bw * 2), stO = 0;
 if (Cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.MinimalStrip)
 {
-float sw = MathF.Max(3, MathF.Round(4 * sc));
+float sw = MathF.Max(2, MathF.Round(MathF.Max(1f, Cfg.ThreatStripWidth) * sc));
 r.St.Set(bw, bw, sw, fH, lost ? Vector4.Lerp(Cfg.TankLostColor, Vector4.One, ctx.Pulse * .3f) : thC);
 r.ED.Set(bw + sw, bw, bw, fH, bCol);
 r.EB.Vis(false);
@@ -794,24 +825,25 @@ bW -= stO;
 }
 else if (Cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.NativeShapeIcon)
 {
-float sw = MathF.Max(16, MathF.Round(20 * sc)), iz = MathF.Max(12, MathF.Min(sw - 2, hpAH - 2));
+float sw = Cfg.ThreatSlotWidth > .5f ? MathF.Max(10, MathF.Round(Cfg.ThreatSlotWidth * sc)) : MathF.Max(16, MathF.Round(20 * sc));
+float iz = Cfg.ThreatIconSize > .5f ? MathF.Max(8, MathF.Round(Cfg.ThreatIconSize * sc)) : MathF.Max(12, MathF.Min(sw - 2, hpAH - 2));
 r.St.Vis(false);
 r.ET.Vis(false);
 r.EB.Set(bw, bw, sw, hpAH, Cfg.BackgroundColor);
 r.ED.Set(bw + sw, bw, bw, hpAH, bCol);
-r.ThI.SetTexPart(MathF.Round(bw + (sw - iz) * .5f), MathF.Round(bw + (hpAH - iz) * .5f), iz, iz, "ui/uld/EnemyList.tex", (enm >= 100 ? 3 : enm >= 75 ? 2 : enm >= 50 ? 1 : 0) * 24, 80, 24, 24, lost ? Vector4.Lerp(Vector4.One, Cfg.TankLostColor, ctx.Pulse * .6f) : Vector4.One);
+r.ThI.SetTexPart(MathF.Round(bw + (sw - iz) * .5f + Cfg.ThreatIconOffsetX * sc), MathF.Round(bw + (hpAH - iz) * .5f + Cfg.ThreatIconOffsetY * sc), iz, iz, "ui/uld/EnemyList.tex", (enm >= 100 ? 3 : enm >= 75 ? 2 : enm >= 50 ? 1 : 0) * 24, 80, 24, 24, lost ? Vector4.Lerp(Vector4.One, Cfg.TankLostColor, ctx.Pulse * .6f) : Vector4.One);
 bX += sw + bw;
 bW -= sw + bw;
 }
 else if (Cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.PercentBadge)
 {
-float sw = MathF.Max(18, MathF.Round(24 * sc));
-uint eF = (uint)Math.Clamp(MathF.Round(9 * sc), 7, 16);
+float sw = Cfg.ThreatSlotWidth > .5f ? MathF.Max(10, MathF.Round(Cfg.ThreatSlotWidth * sc)) : MathF.Max(18, MathF.Round(24 * sc));
+uint eF = Fs(Cfg.ThreatTextFontSize, sc, 32);
 r.St.Vis(false);
 r.ThI.Vis(false);
 r.EB.Set(bw, bw, sw, hpAH, thC);
 r.ED.Set(bw + sw, bw, bw, hpAH, bCol);
-r.ET.Set(bw, MathF.Round(bw + (hpAH - eF - 2) * .5f), sw, eF + 2, lost ? "!" : Fmt.Int(enm), FontType.MiedingerMed, eF, AlignmentType.Center, Vector4.One, new(0, 0, 0, .96f));
+r.ET.Set(MathF.Round(bw + Cfg.ThreatTextOffsetX * sc), MathF.Round(bw + (hpAH - eF - 2) * .5f + Cfg.ThreatTextOffsetY * sc), sw, eF + 2, lost ? "!" : Fmt.Int(enm), Fmt.Ft(Cfg.ThreatTextFont), eF, AlignmentType.Center, Vector4.One, new(0, 0, 0, .96f));
 bX += sw + bw;
 bW -= sw + bw;
 }
@@ -825,12 +857,12 @@ r.ED.Vis(false);
 }
 if (Cfg.LetterStyle == EnemyLetterStyle.BadgeSlot)
 {
-float lw = MathF.Max(16, MathF.Round(18 * sc));
+float lw = Cfg.LetterSlotWidth > .5f ? MathF.Max(10, MathF.Round(Cfg.LetterSlotWidth * sc)) : MathF.Max(16, MathF.Round(18 * sc));
 bool tn = Cfg.ThreatIndicatorStyle == EnemyThreatIndicatorStyle.LetterBadgeColor;
-uint lF = (uint)Math.Clamp(MathF.Round(12 * sc), 9, 18);
+uint lF = Fs(Cfg.LetterFontSize, sc, 32);
 r.LB.Set(bX, bw, lw, hpAH, tn ? thC : Cfg.LetterBadgeBgColor);
 r.LD.Set(bX + lw, bw, bw, hpAH, bCol);
-r.LT.Set(bX, MathF.Round(bw + (hpAH - lF - 2) * .5f), lw, lF + 2, ltr == 0 ? "-" : Fmt.Box[ltr], FontType.Axis, lF, AlignmentType.Center, tn ? Vector4.One : Cfg.LetterBadgeTextColor, new(0, 0, 0, .96f));
+r.LT.Set(MathF.Round(bX + Cfg.LetterOffsetX * sc), MathF.Round(bw + (hpAH - lF - 2) * .5f + Cfg.LetterOffsetY * sc), lw, lF + 2, ltr == 0 ? "-" : Fmt.Box[ltr], Fmt.Ft(Cfg.LetterFont), lF, AlignmentType.Center, tn ? Vector4.One : Cfg.LetterBadgeTextColor, new(0, 0, 0, .96f));
 bX += lw + bw;
 bW -= lw + bw;
 }
@@ -841,27 +873,48 @@ r.LT.Vis(false);
 r.LD.Vis(false);
 }
 r.HpB.Set(bX, bw, bW, hpAH, Cfg.BackgroundColor, hpP, Cfg.DarkModeHealth ? Cfg.DarkHealthFillColor : Cfg.BarColorMode == EnemyBarColorMode.ThreatColor ? thC : Cfg.HostileColor, bTx, Cfg.ShowDamageTrail, trP, Cfg.DamageTrailColor);
-if (Cfg.ShowSelectedIndicator && sel) r.Sel.Set(bX, bw, MathF.Max(2, MathF.Round(2 * sc)), hpAH, Cfg.SelectedIndicatorColor);
+if (Cfg.ShowSelectedIndicator && sel && Cfg.SelectedIndicatorPlacement != SelectedIndicatorPlacement.FullBorder)
+{
+float slW = MathF.Max(1, MathF.Round(MathF.Max(1f, Cfg.SelectedIndicatorWidth) * sc));
+r.Sel.Set(Cfg.SelectedIndicatorPlacement == SelectedIndicatorPlacement.RightInside ? bX + bW - slW : bX, bw, slW, hpAH, Cfg.SelectedIndicatorColor);
+}
 else r.Sel.Vis(false);
 uint nFs = Fs(Cfg.NameFontSize, sc), hFs = Fs(Cfg.HpFontSize, sc);
 string dn = (Cfg.LetterStyle == EnemyLetterStyle.InlinePrefix && ltr != 0 ? $"{Fmt.Box[ltr]} " : "") + (Cfg.ShowFocusTag && foc ? "[F] " : "") + (Cfg.MaxNameChars > 0 && nm.Length > Cfg.MaxNameChars ? nm[..Cfg.MaxNameChars] : nm);
 string hpS = Cfg.HpTextMode == EnemyHpTextMode.Hidden || mHp <= 1 ? "" : Cfg.HpTextMode == EnemyHpTextMode.AbbreviatedAndPercent ? $"{Fmt.Abbrev(hp)} | {Fmt.Pct((int)MathF.Round(hpP * 100))}" : Cfg.HpTextMode == EnemyHpTextMode.CurrentOnly ? Fmt.Abbrev(hp) : Fmt.Pct((int)MathF.Round(hpP * 100));
-float pad = MathF.Round(5 * sc), hw = hpS.Length > 0 ? Fmt.EstimateTextWidth(hpS, hFs, 6 * sc, 26 * sc, bW * .52f) : 0;
+float pad = MathF.Round(Cfg.TextPaddingX * sc), hw = hpS.Length > 0 ? Fmt.EstimateTextWidth(hpS, hFs, 6 * sc, 26 * sc, bW * .52f) : 0;
 float tH = MathF.Max(hpAH, MathF.Max(nFs, hFs) + 4), tY = MathF.Round(bw + (hpAH - tH) * .5f);
-r.Nm.Set(bX + pad, tY, MathF.Max(24, bW - pad * 2 - (hw > 0 ? hw + 2 : 0)), tH, dn, Fmt.Ft(Cfg.NameFont), nFs, AlignmentType.Left, Cfg.ShowFocusTag && foc ? Cfg.FocusTagColor : Cfg.DarkModeHealth ? JobPalette.Lift(Cfg.HostileColor) : Cfg.NameColor, Cfg.TextOutlineColor, true);
-if (hpS.Length > 0) r.Hp.Set(bX + bW - hw - pad, tY, hw, tH, hpS, Fmt.Ft(Cfg.HpFont), hFs, AlignmentType.Right, Cfg.HpColor, Cfg.TextOutlineColor);
+var nmCol = Cfg.ShowFocusTag && foc ? Cfg.FocusTagColor : Cfg.DarkModeHealth ? JobPalette.Lift(Cfg.HostileColor) : Cfg.NameColor;
+if (Cfg.NameAnchor == FrameAnchor.Auto) r.Nm.Set(MathF.Round(bX + pad + Cfg.NameOffsetX * sc), MathF.Round(tY + Cfg.NameOffsetY * sc), MathF.Max(24, bW - pad * 2 - (hw > 0 && Cfg.HpAnchor == FrameAnchor.Auto ? hw + 2 : 0)), tH, dn, Fmt.Ft(Cfg.NameFont), nFs, Fmt.Al(Cfg.NameAlign, AlignmentType.Left), nmCol, Cfg.NameOutlineColor, true, Cfg.NameEffect);
+else
+{
+TextLayout.Resolve(Cfg.NameAnchor, Cfg.NameAlign, bX, bw, bW, hpAH, 0, 0, rW, rH, pad, sc, nFs, Fmt.EstimateTextWidth(dn, nFs, 6 * sc, 24 * sc, bW + 80 * sc), true, Cfg.NameOffsetX, Cfg.NameOffsetY, out float nx, out float ny, out float nw, out float nh, out var nAl);
+r.Nm.Set(nx, ny, nw, nh, dn, Fmt.Ft(Cfg.NameFont), nFs, nAl, nmCol, Cfg.NameOutlineColor, true, Cfg.NameEffect);
+}
+if (hpS.Length > 0)
+{
+if (Cfg.HpAnchor == FrameAnchor.Auto) r.Hp.Set(MathF.Round(bX + bW - hw - pad + Cfg.HpOffsetX * sc), MathF.Round(tY + Cfg.HpOffsetY * sc), hw, tH, hpS, Fmt.Ft(Cfg.HpFont), hFs, Fmt.Al(Cfg.HpAlign, AlignmentType.Right), Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+else
+{
+TextLayout.Resolve(Cfg.HpAnchor, Cfg.HpAlign, bX, bw, bW, hpAH, 0, 0, rW, rH, pad, sc, hFs, hw, false, Cfg.HpOffsetX, Cfg.HpOffsetY, out float hx, out float hy, out float hw2, out float hh2, out var hAl);
+r.Hp.Set(hx, hy, hw2, hh2, hpS, Fmt.Ft(Cfg.HpFont), hFs, hAl, Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+}
+}
 else r.Hp.Vis(false);
 float shW = 0;
 if (blw || outC)
 {
 float ow = MathF.Round(Cfg.CastBarOutsideWidth * sc), gp = MathF.Round(Cfg.CastBarOutsideGap * sc);
 if (outC) shW = ow + gp;
-r.Cast.Set(blw ? bw + stO : (Cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideLeft ? -ow - gp : rW + gp) + bw, blw ? bH : MathF.Round((bH - cH - bw * 2) * .5f) + bw, blw ? MathF.Max(40, rW - bw * 2 - stO) : ow - bw * 2, cH, bw, outC, intr && Cfg.InterruptibleBorderAlert ? Vector4.Lerp(Cfg.InterruptibleCastColor, Vector4.One, ctx.Pulse * .45f) : Cfg.BorderColor, Cfg.BackgroundColor, intr ? Vector4.Lerp(Cfg.InterruptibleCastColor, Vector4.One, ctx.Pulse * .25f) : Cfg.CastBarColor, bTx, cP, Cfg.ShowCastIcon ? cIc : 0, intr ? $"! {cN}" : cN, Fmt.Tenth(cR), Fs(Cfg.CastFontSize, sc, 44), sc);
+var mcSt = Cfg.ToMiniCastStyle(Cfg.ShowCastTime);
+float cOx = MathF.Round(Cfg.CastBarOffsetX * sc), cOy = MathF.Round(Cfg.CastBarOffsetY * sc);
+r.Cast.Set((blw ? bw + stO : (Cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideLeft ? -ow - gp : rW + gp) + bw) + cOx, (blw ? bH : MathF.Round((bH - cH - bw * 2) * .5f) + bw) + cOy, blw ? MathF.Max(40, rW - bw * 2 - stO) : ow - bw * 2, cH, bw, outC, intr && Cfg.InterruptibleBorderAlert ? Vector4.Lerp(Cfg.InterruptibleCastColor, Vector4.One, ctx.Pulse * .45f) : Cfg.BorderColor, Cfg.BackgroundColor, intr ? Vector4.Lerp(Cfg.InterruptibleCastColor, Vector4.One, ctx.Pulse * .25f) : Cfg.CastBarColor, bTx, cP, Cfg.ShowCastIcon ? cIc : 0, intr ? $"! {cN}" : cN, Cfg.ShowCastTime ? Fmt.Tenth(cR) : "", Fs(Cfg.CastFontSize, sc, 44), sc, true, in mcSt);
 }
 else r.Cast.Hide();
 float ss = outC && ((Cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideRight && Cfg.StatusPosition == EnemyStatusPosition.RightOfBar) || (Cfg.CastBarPlacement == EnemyCastBarPlacement.OutsideLeft && Cfg.StatusPosition == EnemyStatusPosition.LeftOfBar)) ? shW : 0;
 int lm = Cfg.StatusPosition == EnemyStatusPosition.LeftOfBar ? 1 : 0;
-cChg |= r.Sts.Update(_st, Cfg.ShowStatusIcons ? stC : 0, lm == 1 ? -ss : rW + ss + 3 * sc, bH * .5f, MathF.Max(14, MathF.Round(Cfg.StatusIconSize * sc)), MathF.Round(Cfg.StatusIconGap * sc), sc, Cfg.StatusIconStyle, lm, Cfg.BorderColor, new(.32f, .86f, 1, .95f), new(.32f, .86f, 1, .95f), Cfg.ShowStatusTimers, Cfg.ShowStatusTooltips, dC);
+var stSt = Cfg.ToStatusStyle();
+cChg |= r.Sts.Update(_st, Cfg.ShowStatusIcons ? stC : 0, lm == 1 ? -ss : rW + ss + 3 * sc, bH * .5f, MathF.Max(14, MathF.Round(Cfg.StatusIconSize * sc)), MathF.Round(Cfg.StatusIconGap * sc), sc, Cfg.StatusIconStyle, lm, Cfg.BorderColor, new(.32f, .86f, 1, .95f), new(.32f, .86f, 1, .95f), Cfg.ShowStatusTimers, Cfg.ShowStatusTooltips, dC, in stSt);
 }
 Root.Position = new(MathF.Round(Cfg.NormX * ctx.VpW / ps), MathF.Round(Cfg.NormY * ctx.VpH / ps));
 Root.Size = new(rW, MathF.Max(16, totH));
@@ -1256,7 +1309,9 @@ nsa = StateSig.H(nsa, sts[si].IconId);
 nsb = StateSig.H(nsb, ((int)MathF.Round(sts[si].Remaining * 10) << 8) | (sts[si].CanDispel ? 1 : 0) | (sts[si].IsHighlight ? 2 : 0));
 }
 var sig = new StateSig(nsa, nsb);
-float px = MathF.Round(e.X * ip - c.W * .5f), py = MathF.Round((e.Y + Cfg.OffsetY) * ip - c.H * .5f);
+float ox = e.Fr ? Cfg.OffsetX + Cfg.FriendlyOffsetX : Cfg.OffsetX;
+float oy = e.Fr ? Cfg.OffsetY + Cfg.FriendlyOffsetY : Cfg.OffsetY;
+float px = MathF.Round((e.X + ox) * ip - c.W * .5f), py = MathF.Round((e.Y + oy) * ip - c.H * .5f);
 if (sig == c.Sig && !c.NIc.PendingCrop && !c.CIc.PendingCrop && !c.Sts.PendingCrop)
 {
 if (px != c.LX || py != c.LY)
@@ -1278,8 +1333,8 @@ float w = MathF.Max(e.Fr ? 48 : 60, MathF.Round((e.Fr ? Cfg.FriendlyWidth : Cfg.
 float h = MathF.Max(e.Fr ? 4 : 6, MathF.Round((e.Fr ? Cfg.FriendlyHeight : Cfg.Height) * sc));
 c.W = w;
 c.H = h;
-c.LX = MathF.Round(e.X * ip - w * .5f);
-c.LY = MathF.Round((e.Y + Cfg.OffsetY) * ip - h * .5f);
+c.LX = MathF.Round((e.X + ox) * ip - w * .5f);
+c.LY = MathF.Round((e.Y + oy) * ip - h * .5f);
 c.Position = new(c.LX, c.LY);
 c.Size = new(w, h);
 var bTx = Tex.GetBar(Cfg.BarTexture);
@@ -1300,11 +1355,11 @@ else c.Glow.Vis(false);
 c.Out.Set(0, 0, w, h, Cfg.BorderColor);
 var fc = e.Fr ? (Cfg.DarkModeHealth ? Cfg.DarkHealthFillColor : Cfg.FriendlyUseJobColor && e.Job > 0 ? JobPalette.JobColor(e.Job) : Cfg.FriendlyColor) : Cfg.DarkModeHealth ? Cfg.DarkHealthFillColor : Cfg.ColorMode == NamePlateColorMode.HostileFlat || !e.InE ? Cfg.HostileColor : ctx.Tank && Cfg.InvertEnmityForTank ? (e.Enm >= 100 ? Cfg.TankSecureColor : Cfg.TankLostColor) : e.Enm >= 100 ? Cfg.ThreatTopColor : e.Enm >= 75 ? Cfg.ThreatHighColor : e.Enm >= 50 ? Cfg.ThreatMidColor : Cfg.HostileColor;
 c.HpB.Set(bw, bw, w - bw * 2, h - bw * 2, Cfg.BackgroundColor, e.HpP, fc, bTx, Cfg.ShowDamageTrail, e.TrP, Cfg.DamageTrailColor, e.Fr && Cfg.FriendlyShowShieldBar, e.ShP, Cfg.FriendlyShieldColor);
-if (!e.Fr && Cfg.ShowExecuteMarker && Cfg.ExecuteThresholdPercent is > 0 and < 100) c.Tick.Set(MathF.Round(bw + (w - bw * 2) * Cfg.ExecuteThresholdPercent * .01f), bw, MathF.Max(1, MathF.Round(sc)), h - bw * 2, Cfg.ExecuteMarkerColor);
+if (!e.Fr && Cfg.ShowExecuteMarker && Cfg.ExecuteThresholdPercent is > 0 and < 100) c.Tick.Set(MathF.Round(bw + (w - bw * 2) * Cfg.ExecuteThresholdPercent * .01f), bw, MathF.Max(1, MathF.Round(MathF.Max(1f, Cfg.ExecuteMarkerWidth) * sc)), h - bw * 2, Cfg.ExecuteMarkerColor);
 else c.Tick.Vis(false);
 if (!e.Fr && e.Tgt && Cfg.ShowTargetArrows)
 {
-float bPad = MathF.Max(1, MathF.Round(sc)), bIw = MathF.Max(2, MathF.Round(3 * sc)), bOw = bIw + bPad * 2, bOh = h + bPad * 2, bGap = MathF.Max(2, MathF.Round(3 * sc));
+float bPad = MathF.Max(1, MathF.Round(sc)), bIw = MathF.Max(1, MathF.Round(MathF.Max(1f, Cfg.TargetArrowWidth) * sc)), bOw = bIw + bPad * 2, bOh = h + bPad * 2, bGap = MathF.Max(0, MathF.Round(Cfg.TargetArrowGap * sc));
 c.LBo.Set(-bGap - bOw, -bPad, bOw, bOh, Cfg.BorderColor);
 c.LBi.Set(-bGap - bOw + bPad, 0, bIw, h, Cfg.TargetBorderColor);
 c.RBo.Set(w + bGap, -bPad, bOw, bOh, Cfg.BorderColor);
@@ -1336,49 +1391,132 @@ string hpS = e.Fr || Cfg.HpTextMode == NamePlateHpTextMode.Hidden || e.MHp <= 1 
 {
 NamePlateHpTextMode.ValueAndPercentParen => $"{Fmt.Abbrev(e.Hp)} ({(e.Boss ? Fmt.PctOne(e.HpP) : Fmt.Pct((int)MathF.Round(e.HpP * 100)))})", NamePlateHpTextMode.ValueAndPercent => $"{Fmt.Abbrev(e.Hp)} | {Fmt.Pct((int)MathF.Round(e.HpP * 100))}", NamePlateHpTextMode.ShortValue => Fmt.Abbrev(e.Hp), _ => Fmt.Pct((int)MathF.Round(e.HpP * 100))
 };
-float hw = hpS.Length > 0 ? Fmt.EstimateTextWidth(hpS, hFs, 4 * sc, 24 * sc, w * .5f) : 0;
+float hw = hpS.Length > 0 ? Fmt.EstimateTextWidth(hpS, hFs, 4 * sc, 24 * sc, w * .55f) : 0;
+float ePad = MathF.Round(Cfg.TextPaddingX * sc);
 if (e.Fr && Cfg.FriendlyStyle == FriendlyNamePlateStyle.IconOnly && e.Job > 0)
 {
 float iz = MathF.Max(14, MathF.Round(Cfg.FriendlyJobIconSize * 1.35f * sc));
 c.Nm.Vis(false);
 c.Hp.Vis(false);
-c.NIc.Set(MathF.Round((w - iz) * .5f), MathF.Round((h - iz) * .5f), iz, iz, JobPalette.JobIconId(e.Job, Cfg.FriendlyJobIconStyle), Cfg.FriendlyJobIconStyle == JobIconStyle.FramedSquare ? .11f : 0);
+c.NIc.Set(MathF.Round((w - iz) * .5f + Cfg.FriendlyJobIconOffsetX * sc), MathF.Round((h - iz) * .5f + Cfg.FriendlyJobIconOffsetY * sc), iz, iz, JobPalette.JobIconId(e.Job, Cfg.FriendlyJobIconStyle), Cfg.FriendlyJobIconStyle == JobIconStyle.FramedSquare ? Cfg.FriendlyJobIconCrop : 0);
 }
-else if (Cfg.ShowName || e.Fr)
+else if (e.Fr)
 {
-float ir = 0;
-bool fh = !e.Fr && Cfg.LayoutStyle == NamePlateLayoutStyle.FloatingHeader;
-float cw = MathF.Max(w + 80 * sc, 200 * sc);
-uint iId = e.Fr ? (Cfg.FriendlyShowJobIcon && e.Job > 0 ? JobPalette.JobIconId(e.Job, Cfg.FriendlyJobIconStyle) : 0) : (Cfg.ShowNameIcon ? e.Ic : 0);
-if (iId != 0)
+float cw = MathF.Max(w + 80 * sc, 200 * sc), fnx, fny, fnw, fnh;
+AlignmentType fnAl;
+float fEst = Fmt.EstimateTextWidth(dn, nFs, 0, 16, cw);
+var fFont = Cfg.FriendlyUseCustomFont ? Fmt.Ft(Cfg.FriendlyNameFont) : Fmt.Ft(Cfg.NameFont);
+if (Cfg.FriendlyNameAnchor == FrameAnchor.Auto)
 {
-float iz = e.Fr ? MathF.Max(10, MathF.Round(Cfg.FriendlyJobIconSize * sc)) : MathF.Max(12, MathF.Round(nFs * (e.Boss ? 1.45f : 1.32f)));
-float ix = fh ? 0 : MathF.Round((w - Fmt.EstimateTextWidth(dn, nFs, 0, 16, cw)) * .5f - iz - MathF.Round(2 * sc));
-c.NIc.Set(ix, MathF.Round(nT + (nh - iz) * .5f), iz, iz, iId, e.Fr && Cfg.FriendlyJobIconStyle == JobIconStyle.FramedSquare ? .11f : 0);
-if (fh) ir = iz + MathF.Round(2 * sc);
+fnx = MathF.Round((w - cw) * .5f + Cfg.FriendlyNameOffsetX * sc);
+fny = MathF.Round(nT + Cfg.FriendlyNameOffsetY * sc);
+fnw = cw;
+fnh = nh;
+fnAl = Fmt.Al(Cfg.FriendlyNameAlign, AlignmentType.Center);
+}
+else TextLayout.Resolve(Cfg.FriendlyNameAnchor, Cfg.FriendlyNameAlign, bw, bw, MathF.Max(16, w - bw * 2), MathF.Max(4, h - bw * 2), 0, 0, w, h, ePad, sc, nFs, fEst, false, Cfg.FriendlyNameOffsetX, Cfg.FriendlyNameOffsetY, out fnx, out fny, out fnw, out fnh, out fnAl);
+var nc = e.Dead ? (e.Ra ? new(.25f, .9f, .62f, 1) : new(.62f, .64f, .68f, .92f)) : fDi ? Cfg.FriendlyDispellableColor : e.Inv == 2 && Cfg.FriendlyShowInvulnAlert ? Cfg.FriendlyWalkingDeadColor : e.Inv == 1 && Cfg.FriendlyShowInvulnAlert ? Cfg.FriendlyInvulnColor : Cfg.FriendlyUseJobColor && e.Job > 0 ? JobPalette.RdColor(e.Job) : Cfg.FriendlyNameColor;
+c.Nm.Set(fnx, fny, fnw, fnh, dn, fFont, nFs, fnAl, nc, Cfg.FriendlyNameOutlineColor, false, Cfg.FriendlyNameEffect);
+c.Hp.Vis(false);
+if (Cfg.FriendlyShowJobIcon && e.Job > 0)
+{
+float iz = MathF.Max(10, MathF.Round(Cfg.FriendlyJobIconSize * sc)), iGap = MathF.Round(MathF.Max(0, Cfg.FriendlyJobIconGap) * sc);
+float nmW = MathF.Min(fEst, fnw), nmCtr = fnAl == AlignmentType.Left ? fnx + nmW * .5f : fnAl == AlignmentType.Right ? fnx + fnw - nmW * .5f : fnx + fnw * .5f;
+var (ix, iy) = Cfg.FriendlyJobIconPlacement switch
+{
+FriendlyIconPlacement.RightOfName => (nmCtr + nmW * .5f + iGap, fny + (fnh - iz) * .5f), FriendlyIconPlacement.AboveName => (nmCtr - iz * .5f, fny - iz - iGap), FriendlyIconPlacement.BelowName => (nmCtr - iz * .5f, fny + fnh + iGap), _ => (nmCtr - nmW * .5f - iz - iGap, fny + (fnh - iz) * .5f)
+};
+c.NIc.Set(MathF.Round(ix + Cfg.FriendlyJobIconOffsetX * sc), MathF.Round(iy + Cfg.FriendlyJobIconOffsetY * sc), iz, iz, JobPalette.JobIconId(e.Job, Cfg.FriendlyJobIconStyle), Cfg.FriendlyJobIconStyle == JobIconStyle.FramedSquare ? Cfg.FriendlyJobIconCrop : 0);
 }
 else c.NIc.Vis(false);
-var nc = e.Fr ? (e.Dead ? (e.Ra ? new(.25f, .9f, .62f, 1) : new(.62f, .64f, .68f, .92f)) : fDi ? Cfg.FriendlyDispellableColor : e.Inv == 2 && Cfg.FriendlyShowInvulnAlert ? Cfg.FriendlyWalkingDeadColor : e.Inv == 1 && Cfg.FriendlyShowInvulnAlert ? Cfg.FriendlyInvulnColor : Cfg.FriendlyUseJobColor && e.Job > 0 ? JobPalette.RdColor(e.Job) : Cfg.NameColor) : Cfg.DarkModeHealth ? JobPalette.Lift(Cfg.HostileColor, .28f) : Cfg.NameColor;
-c.Nm.Set(fh ? ir : MathF.Round((w - cw) * .5f), nT, fh ? MathF.Max(36, w - hw - ir - 4 * sc) : cw, nh, dn, Fmt.Ft(Cfg.NameFont), nFs, fh ? AlignmentType.Left : AlignmentType.Center, nc, Cfg.TextOutlineColor, fh && hpS.Length > 0);
-if (hpS.Length > 0) c.Hp.Set(MathF.Round(w - hw), nT, hw, nh, hpS, Fmt.Ft(Cfg.HpFont), hFs, AlignmentType.Right, Cfg.HpColor, Cfg.TextOutlineColor);
+}
+else if (Cfg.ShowName)
+{
+bool fh = Cfg.LayoutStyle == NamePlateLayoutStyle.FloatingHeader;
+bool hpInHdr = hpS.Length > 0 && Cfg.HpAnchor == FrameAnchor.Auto;
+float cw = MathF.Max(w + 80 * sc, 200 * sc), ir = 0, enx, eny, enw, enh;
+AlignmentType enAl;
+if (Cfg.NameAnchor == FrameAnchor.Auto)
+{
+enx = fh ? 0 : MathF.Round((w - cw) * .5f);
+eny = nT;
+enw = fh ? MathF.Max(36, w - (hpInHdr ? hw : 0) - 4 * sc) : cw;
+enh = nh;
+enAl = Fmt.Al(Cfg.NameAlign, fh ? AlignmentType.Left : AlignmentType.Center);
+if (Cfg.ShowNameIcon && e.Ic != 0)
+{
+float iz = Cfg.NameIconSize > .5f ? MathF.Max(8, MathF.Round(Cfg.NameIconSize * sc)) : MathF.Max(12, MathF.Round(nFs * (e.Boss ? 1.45f : 1.32f)));
+float iGap = MathF.Round(MathF.Max(0, Cfg.NameIconGap) * sc);
+float ix = fh ? 0 : MathF.Round((w - Fmt.EstimateTextWidth(dn, nFs, 0, 16, cw)) * .5f - iz - iGap);
+c.NIc.Set(MathF.Round(ix + Cfg.NameIconOffsetX * sc), MathF.Round(eny + (enh - iz) * .5f + Cfg.NameOffsetY * sc + Cfg.NameIconOffsetY * sc), iz, iz, e.Ic);
+if (fh) ir = iz + iGap;
+}
+else c.NIc.Vis(false);
+enx = MathF.Round(enx + (fh ? ir : 0) + Cfg.NameOffsetX * sc);
+eny = MathF.Round(eny + Cfg.NameOffsetY * sc);
+}
+else
+{
+float nEst = Fmt.EstimateTextWidth(dn, nFs, 4 * sc, 24 * sc, cw);
+TextLayout.Resolve(Cfg.NameAnchor, Cfg.NameAlign, bw, bw, MathF.Max(16, w - bw * 2), MathF.Max(4, h - bw * 2), 0, 0, w, h, ePad, sc, nFs, nEst, true, Cfg.NameOffsetX, Cfg.NameOffsetY, out enx, out eny, out enw, out enh, out enAl);
+if (Cfg.ShowNameIcon && e.Ic != 0)
+{
+float iz = Cfg.NameIconSize > .5f ? MathF.Max(8, MathF.Round(Cfg.NameIconSize * sc)) : MathF.Max(12, MathF.Round(nFs * (e.Boss ? 1.45f : 1.32f)));
+float iGap = MathF.Round(MathF.Max(0, Cfg.NameIconGap) * sc);
+float nmW = MathF.Min(nEst, enw), ix = enAl == AlignmentType.Left ? enx : enAl == AlignmentType.Right ? enx + enw - nmW - iz - iGap : enx + (enw - nmW) * .5f - iz - iGap;
+c.NIc.Set(MathF.Round(ix + Cfg.NameIconOffsetX * sc), MathF.Round(eny + (enh - iz) * .5f + Cfg.NameIconOffsetY * sc), iz, iz, e.Ic);
+if (enAl == AlignmentType.Left)
+{
+enx += iz + iGap;
+enw = MathF.Max(24, enw - iz - iGap);
+}
+}
+else c.NIc.Vis(false);
+}
+var nc = Cfg.DarkModeHealth ? JobPalette.Lift(Cfg.HostileColor, .28f) : Cfg.NameColor;
+c.Nm.Set(enx, eny, enw, enh, dn, Fmt.Ft(Cfg.NameFont), nFs, enAl, nc, Cfg.NameOutlineColor, fh && hpInHdr, Cfg.NameEffect);
+if (hpS.Length > 0)
+{
+if (Cfg.HpAnchor == FrameAnchor.Auto) c.Hp.Set(MathF.Round(w - hw + Cfg.HpOffsetX * sc), MathF.Round(nT + Cfg.HpOffsetY * sc), hw, nh, hpS, Fmt.Ft(Cfg.HpFont), hFs, Fmt.Al(Cfg.HpAlign, AlignmentType.Right), Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+else
+{
+TextLayout.Resolve(Cfg.HpAnchor, Cfg.HpAlign, bw, bw, MathF.Max(16, w - bw * 2), MathF.Max(4, h - bw * 2), 0, 0, w, h, ePad, sc, hFs, hw, false, Cfg.HpOffsetX, Cfg.HpOffsetY, out float hx, out float hy, out float hw2, out float hh2, out var hAl);
+c.Hp.Set(hx, hy, hw2, hh2, hpS, Fmt.Ft(Cfg.HpFont), hFs, hAl, Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+}
+}
 else c.Hp.Vis(false);
 }
 else
 {
 c.NIc.Vis(false);
 c.Nm.Vis(false);
-c.Hp.Vis(false);
+if (!e.Fr && hpS.Length > 0)
+{
+if (Cfg.HpAnchor == FrameAnchor.Auto) c.Hp.Set(MathF.Round(w - hw + Cfg.HpOffsetX * sc), MathF.Round(nT + Cfg.HpOffsetY * sc), hw, nh, hpS, Fmt.Ft(Cfg.HpFont), hFs, Fmt.Al(Cfg.HpAlign, AlignmentType.Right), Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+else
+{
+TextLayout.Resolve(Cfg.HpAnchor, Cfg.HpAlign, bw, bw, MathF.Max(16, w - bw * 2), MathF.Max(4, h - bw * 2), 0, 0, w, h, ePad, sc, hFs, hw, false, Cfg.HpOffsetX, Cfg.HpOffsetY, out float hx, out float hy, out float hw2, out float hh2, out var hAl);
+c.Hp.Set(hx, hy, hw2, hh2, hpS, Fmt.Ft(Cfg.HpFont), hFs, hAl, Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+}
+}
+else c.Hp.Vis(false);
 }
 if (!e.Fr && Cfg.ShowCastBar && e.Cast)
 {
-float cY = h + MathF.Round(Cfg.CastBarGap * sc), cH = MathF.Max(8, MathF.Round(Cfg.CastBarHeight * sc));
+float cW = Cfg.CastBarWidth > .5f ? MathF.Max(40, MathF.Round(Cfg.CastBarWidth * sc)) : w;
+float cX = MathF.Round((w - cW) * .5f + Cfg.CastBarOffsetX * sc);
+float cY = MathF.Round(h + MathF.Round(Cfg.CastBarGap * sc) + Cfg.CastBarOffsetY * sc), cH = MathF.Max(8, MathF.Round(Cfg.CastBarHeight * sc));
 var cb = e.Intr && Cfg.InterruptiblePulseAlert ? Vector4.Lerp(Cfg.InterruptibleCastColor, Vector4.One, ctx.Pulse * .5f) : Cfg.BorderColor;
-c.Cast.Set(bw, cY + bw, w - bw * 2, cH - bw * 2, bw, true, cb, Cfg.BackgroundColor, e.Intr ? Vector4.Lerp(Cfg.InterruptibleCastColor, Vector4.One, ctx.Pulse * .25f) : Cfg.CastBarColor, bTx, e.CP, 0, e.Intr ? $"! {e.CN}" : e.CN, Fmt.Tenth(e.CR), Fs(Cfg.CastFontSize, sc, 44), sc, true, Cfg.TextOutlineColor);
+var mcSt = Cfg.ToMiniCastStyle(Cfg.ShowCastTime);
+c.Cast.Set(cX + bw, cY + bw, cW - bw * 2, cH - bw * 2, bw, true, cb, Cfg.BackgroundColor, e.Intr ? Vector4.Lerp(Cfg.InterruptibleCastColor, Vector4.One, ctx.Pulse * .25f) : Cfg.CastBarColor, bTx, e.CP, 0, e.Intr ? $"! {e.CN}" : e.CN, Cfg.ShowCastTime ? Fmt.Tenth(e.CR) : "", Fs(Cfg.CastFontSize, sc, 44), sc, true, in mcSt);
 if (Cfg.ShowCastIcon && e.CIc != 0)
 {
-float bs = cH + MathF.Round(2 * sc);
-c.CIcB.Set(-bs - 2 * sc, cY - sc, bs, bs, cb);
-c.CIc.Set(-bs - 2 * sc + bw, cY - sc + bw, bs - bw * 2, bs - bw * 2, e.CIc);
+float bs = Cfg.CastIconSize > .5f ? MathF.Max(8, MathF.Round(Cfg.CastIconSize * sc)) : cH + MathF.Round(2 * sc);
+float iGap = MathF.Round(MathF.Max(0, Cfg.CastIconGap) * sc);
+float cix = MathF.Round((Cfg.CastIconOnRight ? cX + cW + iGap : cX - bs - iGap) + Cfg.CastIconOffsetX * sc);
+float ciy = MathF.Round(cY + (cH - bs) * .5f + Cfg.CastIconOffsetY * sc);
+c.CIcB.Set(cix, ciy, bs, bs, cb);
+c.CIc.Set(cix + bw, ciy + bw, bs - bw * 2, bs - bw * 2, e.CIc, Cfg.CastIconCrop);
 }
 else
 {
@@ -1392,7 +1530,12 @@ c.Cast.Hide();
 c.CIcB.Vis(false);
 c.CIc.Vis(false);
 }
-c.Sts.Update(sts, sts.Length, w * .5f, nT, MathF.Max(14, MathF.Round(Cfg.StatusIconSize * sc)), MathF.Round(Cfg.StatusIconGap * sc), sc, Cfg.StatusIconStyle, 3, Cfg.BorderColor, Cfg.FriendlyDispellableColor, new(.32f, .86f, 1, .95f), Cfg.ShowStatusTimers, false, true);
+var (sAx, sAy, sLm) = Cfg.StatusAnchor switch
+{
+NamePlateStatusAnchor.AboveBar => (w * .5f, 0f, 3), NamePlateStatusAnchor.BelowBar => (w * .5f, h + (!e.Fr && e.Cast && Cfg.ShowCastBar ? (Cfg.CastBarGap + Cfg.CastBarHeight) * sc : 0), 6), NamePlateStatusAnchor.LeftOfBar => (0f, h * .5f, 1), NamePlateStatusAnchor.RightOfBar => (w + 3 * sc, h * .5f, 0), _ => (w * .5f, nT, 3)
+};
+var stSt = Cfg.ToStatusStyle();
+c.Sts.Update(sts, sts.Length, sAx, sAy, MathF.Max(14, MathF.Round(Cfg.StatusIconSize * sc)), MathF.Round(Cfg.StatusIconGap * sc), sc, Cfg.StatusIconStyle, sLm, Cfg.BorderColor, Cfg.FriendlyDispellableColor, new(.32f, .86f, 1, .95f), Cfg.ShowStatusTimers, false, true, in stSt);
 }
 private static float ResolvePreviewNativeScale()
 {

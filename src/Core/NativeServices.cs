@@ -49,6 +49,27 @@ public static FontType Ft(CastFontChoice c) => c switch
 {
 CastFontChoice.MiedingerMed => FontType.MiedingerMed, CastFontChoice.Miedinger => FontType.Miedinger, CastFontChoice.TrumpGothic => FontType.TrumpGothic, CastFontChoice.Jupiter => FontType.Jupiter, CastFontChoice.JupiterLarge => FontType.JupiterLarge, _ => FontType.Axis
 };
+public static TextFlags Tf(TextEffectStyle s, bool el)
+{
+var f = s switch
+{
+TextEffectStyle.Glare => TextFlags.Glare, TextEffectStyle.Emboss => TextFlags.Emboss, TextEffectStyle.None => TextFlags.None, TextEffectStyle.BoldEdge => TextFlags.Bold | TextFlags.Edge, TextEffectStyle.BoldOnly => TextFlags.Bold, TextEffectStyle.ItalicEdge => TextFlags.Italic | TextFlags.Edge, _ => TextFlags.Edge
+};
+return el ? f | TextFlags.Ellipsis : f;
+}
+public static AlignmentType Al(TextAlignMode m, AlignmentType fb) => m switch
+{
+TextAlignMode.Left => AlignmentType.Left, TextAlignMode.Center => AlignmentType.Center, TextAlignMode.Right => AlignmentType.Right, _ => fb
+};
+public static readonly string[] FrameAnchorLabels = ["自动 (默认布局)", "条内左侧", "条内居中", "条内右侧", "条外左上", "条外正上", "条外右上", "条外左下", "条外正下", "条外右下", "条外左侧", "条外右侧"];
+public static readonly string[] TextAlignLabels = ["自动", "左对齐", "居中", "右对齐"];
+public static readonly string[] TextEffectLabels = ["描边", "光晕", "浮雕", "无描边", "加粗+描边", "仅加粗", "斜体+描边"];
+public static readonly string[] ResourceFormatLabels = ["缩写数值", "精确数值", "百分比", "当前 / 最大"];
+public static readonly string[] SubBarAnchorLabels = ["下方靠右", "下方靠左", "上方靠右", "上方靠左", "外侧右侧", "外侧左侧"];
+public static readonly string[] CornerAnchorLabels = ["左上角", "右上角", "左下角", "右下角", "正中"];
+public static readonly string[] SelectedPlacementLabels = ["内侧左竖条", "内侧右竖条", "整行高亮框"];
+public static readonly string[] FriendlyIconPlacementLabels = ["名字左侧", "名字右侧", "名字正上方", "名字正下方"];
+public static readonly string[] NamePlateStatusAnchorLabels = ["名称正上方", "血条正上方", "血条正下方", "血条左侧", "血条右侧"];
 public static float Clamp(float v, float mn, float mx, float d) => float.IsFinite(v) ? Math.Clamp(v, mn, mx) : d;
 public static Vector4 Vec4(Vector4 v, Vector4 d) => new(Clamp(v.X, 0, 1, d.X), Clamp(v.Y, 0, 1, d.Y), Clamp(v.Z, 0, 1, d.Z), Clamp(v.W, 0, 1, d.W));
 public static string Pct(int p) => P0[Math.Clamp(p, 0, 100)];

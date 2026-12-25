@@ -255,20 +255,22 @@ private float _x, _y, _w, _h;
 private uint _fs;
 private FontType _ft;
 private AlignmentType _al;
-private bool _v, _el;
+private bool _v;
+private TextFlags _fl;
 private Vector4 _c, _oc;
 private string _s = "";
 public SText(NodeBase p, FontType ft, uint fs, AlignmentType al, bool el = false)
 {
+var fl = el ? TextFlags.Edge | TextFlags.Ellipsis : TextFlags.Edge;
 N = new()
 {
-FontType = ft, FontSize = fs, AlignmentType = al, IsVisible = false, TextColor = Vector4.One, TextFlags = el ? TextFlags.Edge | TextFlags.Ellipsis : TextFlags.Edge, TextOutlineColor = new(0, 0, 0, .95f)
+FontType = ft, FontSize = fs, AlignmentType = al, IsVisible = false, TextColor = Vector4.One, TextFlags = fl, TextOutlineColor = new(0, 0, 0, .95f)
 };
 NodeSync.AddNoCol(N, p);
 _ft = ft;
 _fs = fs;
 _al = al;
-_el = el;
+_fl = fl;
 _c = Vector4.One;
 _oc = new(0, 0, 0, .95f);
 }
@@ -280,7 +282,7 @@ _v = v;
 N.IsVisible = v;
 }
 }
-public void Set(float x, float y, float w, float h, string s, FontType ft, uint fs, AlignmentType al, Vector4 c, Vector4 oc, bool el = false)
+public void Set(float x, float y, float w, float h, string s, FontType ft, uint fs, AlignmentType al, Vector4 c, Vector4 oc, bool el = false, TextEffectStyle fx = TextEffectStyle.Edge)
 {
 Vis(true);
 NodeSync.Rect(N, ref _x, ref _y, ref _w, ref _h, x, y, w, h);
@@ -299,10 +301,11 @@ if (_al != al)
 _al = al;
 N.AlignmentType = al;
 }
-if (_el != el)
+var fl = Fmt.Tf(fx, el);
+if (_fl != fl)
 {
-_el = el;
-N.TextFlags = el ? TextFlags.Edge | TextFlags.Ellipsis : TextFlags.Edge;
+_fl = fl;
+N.TextFlags = fl;
 }
 if (_c != c)
 {
@@ -320,6 +323,129 @@ _s = s;
 N.String = s;
 }
 }
+}
+internal static class TextLayout
+{
+public static void Resolve(FrameAnchor anchor, TextAlignMode align, float inX, float inY, float inW, float inH, float outX, float outY, float outW, float outH, float pad, float sc, uint fs, float estW, bool ellipsis, float offX, float offY, out float x, out float y, out float w, out float h, out AlignmentType al)
+{
+AlignmentType defAl;
+float gap = MathF.Round(sc), outGap = MathF.Round(4 * sc);
+switch (anchor)
+{
+case FrameAnchor.InsideLeft:
+h = MathF.Max(inH, fs + 4);
+y = inY + (inH - h) * .5f;
+w = ellipsis ? MathF.Max(20, inW - pad * 2) : MathF.Max(inW - pad * 2, estW);
+x = inX + pad;
+defAl = AlignmentType.Left;
+break;
+case FrameAnchor.InsideCenter:
+h = MathF.Max(inH, fs + 4);
+y = inY + (inH - h) * .5f;
+w = ellipsis ? MathF.Max(20, inW - pad * 2) : MathF.Max(inW - pad * 2, estW);
+x = inX + (inW - w) * .5f;
+defAl = AlignmentType.Center;
+break;
+case FrameAnchor.InsideRight:
+h = MathF.Max(inH, fs + 4);
+y = inY + (inH - h) * .5f;
+w = ellipsis ? MathF.Max(20, inW - pad * 2) : MathF.Max(inW - pad * 2, estW);
+x = inX + inW - pad - w;
+defAl = AlignmentType.Right;
+break;
+case FrameAnchor.TopLeft:
+h = fs + 4;
+y = outY - h - gap;
+w = ellipsis ? MathF.Max(outW, MathF.Min(estW, outW + 80 * sc)) : MathF.Max(outW, estW);
+x = outX;
+defAl = AlignmentType.Left;
+break;
+case FrameAnchor.TopCenter:
+h = fs + 4;
+y = outY - h - gap;
+w = ellipsis ? MathF.Max(outW, MathF.Min(estW, outW + 80 * sc)) : MathF.Max(outW, estW);
+x = outX + (outW - w) * .5f;
+defAl = AlignmentType.Center;
+break;
+case FrameAnchor.TopRight:
+h = fs + 4;
+y = outY - h - gap;
+w = ellipsis ? MathF.Max(outW, MathF.Min(estW, outW + 80 * sc)) : MathF.Max(outW, estW);
+x = outX + outW - w;
+defAl = AlignmentType.Right;
+break;
+case FrameAnchor.BottomLeft:
+h = fs + 4;
+y = outY + outH + gap;
+w = ellipsis ? MathF.Max(outW, MathF.Min(estW, outW + 80 * sc)) : MathF.Max(outW, estW);
+x = outX;
+defAl = AlignmentType.Left;
+break;
+case FrameAnchor.BottomCenter:
+h = fs + 4;
+y = outY + outH + gap;
+w = ellipsis ? MathF.Max(outW, MathF.Min(estW, outW + 80 * sc)) : MathF.Max(outW, estW);
+x = outX + (outW - w) * .5f;
+defAl = AlignmentType.Center;
+break;
+case FrameAnchor.BottomRight:
+h = fs + 4;
+y = outY + outH + gap;
+w = ellipsis ? MathF.Max(outW, MathF.Min(estW, outW + 80 * sc)) : MathF.Max(outW, estW);
+x = outX + outW - w;
+defAl = AlignmentType.Right;
+break;
+case FrameAnchor.OutsideLeft:
+h = MathF.Max(outH, fs + 4);
+y = outY + (outH - h) * .5f;
+w = MathF.Max(estW, 48 * sc);
+x = outX - outGap - w;
+defAl = AlignmentType.Right;
+break;
+case FrameAnchor.OutsideRight:
+h = MathF.Max(outH, fs + 4);
+y = outY + (outH - h) * .5f;
+w = MathF.Max(estW, 48 * sc);
+x = outX + outW + outGap;
+defAl = AlignmentType.Left;
+break;
+default:
+h = MathF.Max(inH, fs + 4);
+y = inY + (inH - h) * .5f;
+w = MathF.Max(20, inW - pad * 2);
+x = inX + pad;
+defAl = AlignmentType.Left;
+break;
+}
+x = MathF.Round(x + offX * sc);
+y = MathF.Round(y + offY * sc);
+al = Fmt.Al(align, defAl);
+}
+}
+internal readonly struct MiniCastStyle(CastFontChoice nameFont, CastFontChoice timeFont, Vector4 nameColor, Vector4 timeColor, Vector4 outlineColor, TextEffectStyle textEffect, float nameOffsetX, float nameOffsetY, float timeOffsetX, float timeOffsetY, float textPaddingX, float iconCrop, float iconGap, bool iconOnRight, bool showTime)
+{
+public readonly CastFontChoice NameFont = nameFont, TimeFont = timeFont;
+public readonly Vector4 NameColor = nameColor, TimeColor = timeColor, OutlineColor = outlineColor;
+public readonly TextEffectStyle TextEffect = textEffect;
+public readonly float NameOffsetX = nameOffsetX, NameOffsetY = nameOffsetY, TimeOffsetX = timeOffsetX, TimeOffsetY = timeOffsetY;
+public readonly float TextPaddingX = textPaddingX, IconCrop = iconCrop, IconGap = iconGap;
+public readonly bool IconOnRight = iconOnRight, ShowTime = showTime;
+public static readonly MiniCastStyle Default = new(CastFontChoice.Axis, CastFontChoice.MiedingerMed, Vector4.One, Vector4.One, new(0, 0, 0, .96f), TextEffectStyle.Edge, 0, 0, 0, 0, 3f, 0f, 1f, false, true);
+}
+internal readonly struct StatusStripStyle(float offsetX, float offsetY, float iconCrop, CastFontChoice timerFont, int timerFontSize, PartyStatusTimerPosition timerPosition, float timerOffsetX, float timerOffsetY, float timerDecimalThreshold, Vector4 timerColor, Vector4 timerOutlineColor, bool timerUseLowWarning, float timerLowWarningThreshold, Vector4 timerLowWarningColor, TextEffectStyle timerEffect, bool showStacks, CastFontChoice stackFont, int stackFontSize, PartyStatusStackPosition stackPosition, float stackOffsetX, float stackOffsetY, Vector4 stackColor, Vector4 stackOutlineColor, TextEffectStyle stackEffect)
+{
+public readonly float OffsetX = offsetX, OffsetY = offsetY, IconCrop = iconCrop;
+public readonly CastFontChoice TimerFont = timerFont, StackFont = stackFont;
+public readonly int TimerFontSize = timerFontSize, StackFontSize = stackFontSize;
+public readonly PartyStatusTimerPosition TimerPosition = timerPosition;
+public readonly PartyStatusStackPosition StackPosition = stackPosition;
+public readonly float TimerOffsetX = timerOffsetX, TimerOffsetY = timerOffsetY, TimerDecimalThreshold = timerDecimalThreshold, TimerLowWarningThreshold = timerLowWarningThreshold;
+public readonly float StackOffsetX = stackOffsetX, StackOffsetY = stackOffsetY;
+public readonly Vector4 TimerColor = timerColor, TimerOutlineColor = timerOutlineColor, TimerLowWarningColor = timerLowWarningColor;
+public readonly Vector4 StackColor = stackColor, StackOutlineColor = stackOutlineColor;
+public readonly TextEffectStyle TimerEffect = timerEffect, StackEffect = stackEffect;
+public readonly bool TimerUseLowWarning = timerUseLowWarning, ShowStacks = showStacks;
+public static readonly StatusStripStyle Default = new(0, 0, .06f, CastFontChoice.MiedingerMed, 9, PartyStatusTimerPosition.BottomInside, 0, 0, 0, Vector4.One, new(0, 0, 0, .98f), false, 5f, new(1, .35f, .25f, 1), TextEffectStyle.Edge, false, CastFontChoice.MiedingerMed, 8, PartyStatusStackPosition.TopRight, 0, 0, new(1, .92f, .45f, 1), new(0, 0, 0, .98f), TextEffectStyle.Edge);
 }
 internal unsafe struct SBar(NodeBase p, bool sh = true)
 {
@@ -376,7 +502,7 @@ Ic.Vis(false);
 Nm.Vis(false);
 Tm.Vis(false);
 }
-public void Set(float x, float y, float w, float h, float bw, bool useO, Vector4 bd, Vector4 bg, Vector4 fc, Texture* tx, float pr, uint ic, string nm, string tm, uint fs, float sc, bool txt = true, Vector4 ol = default)
+public void Set(float x, float y, float w, float h, float bw, bool useO, Vector4 bd, Vector4 bg, Vector4 fc, Texture* tx, float pr, uint ic, string nm, string tm, uint fs, float sc, bool txt, in MiniCastStyle st)
 {
 if (useO)
 {
@@ -392,9 +518,11 @@ Bg.Set(x, y, w, h, bg);
 float fx = x, fw = w;
 if (txt && ic != 0 && h >= 8)
 {
-Ic.Set(x, y, h, h, ic);
-fx += h + 1;
-fw = MathF.Max(16, w - h - 1);
+float ig = MathF.Round(MathF.Max(0, st.IconGap) * sc);
+float ix = st.IconOnRight ? x + w - h : x;
+Ic.Set(ix, y, h, h, ic, st.IconCrop);
+if (!st.IconOnRight) fx += h + ig;
+fw = MathF.Max(16, w - h - ig);
 }
 else Ic.Vis(false);
 Fill.Set(fx, y, MathF.Round(fw * pr), h, fc, tx);
@@ -405,10 +533,12 @@ Tm.Vis(false);
 return;
 }
 float th = MathF.Max(h, fs + 2), ty = MathF.Round(y + (h - th) * .5f);
-float tw = tm.Length > 0 ? Fmt.EstimateTextWidth(tm, fs, 4 * sc, 18 * sc, fw * .36f) : 0;
-var o = ol.W > 0 ? ol : new Vector4(0, 0, 0, .96f);
-Nm.Set(fx + MathF.Round(3 * sc), ty, MathF.Max(16, fw - tw - 6 * sc), th, nm, FontType.Axis, fs, AlignmentType.Left, Vector4.One, o, true);
-if (tw > 0) Tm.Set(fx + fw - tw - MathF.Round(2 * sc), ty, tw, th, tm, FontType.MiedingerMed, fs, AlignmentType.Right, Vector4.One, o);
+float pad = MathF.Round(MathF.Max(0, st.TextPaddingX) * sc);
+bool shTm = st.ShowTime && tm.Length > 0;
+float tw = shTm ? Fmt.EstimateTextWidth(tm, fs, 4 * sc, 18 * sc, fw * .42f) : 0;
+var o = st.OutlineColor;
+Nm.Set(MathF.Round(fx + pad + st.NameOffsetX * sc), MathF.Round(ty + st.NameOffsetY * sc), MathF.Max(16, fw - tw - pad * 2 - (shTm ? MathF.Round(2 * sc) : 0)), th, nm, Fmt.Ft(st.NameFont), fs, AlignmentType.Left, st.NameColor, o, true, st.TextEffect);
+if (shTm && tw > 0) Tm.Set(MathF.Round(fx + fw - tw - pad + st.TimeOffsetX * sc), MathF.Round(ty + st.TimeOffsetY * sc), tw, th, tm, Fmt.Ft(st.TimeFont), fs, AlignmentType.Right, st.TimeColor, o, false, st.TextEffect);
 else Tm.Vis(false);
 }
 }
@@ -535,7 +665,7 @@ s.Id = 0;
 s.Bt = null;
 }
 }
-public bool Update(ReadOnlySpan<StatusSlotData> items, int cnt, float ax, float ay, float ih, float gap, float sc, PartyStatusIconStyle style, int lm, Vector4 bd, Vector4 dc, Vector4 ic, bool sTm, bool wt, bool dc0, PartyListConfig? pl = null)
+public bool Update(ReadOnlySpan<StatusSlotData> items, int cnt, float ax, float ay, float ih, float gap, float sc, PartyStatusIconStyle style, int lm, Vector4 bd, Vector4 dc, Vector4 ic, bool sTm, bool wt, bool dc0, in StatusStripStyle stStyle)
 {
 _wt = wt;
 bool chg = false, sq = style == PartyStatusIconStyle.ElvSquareZoomCrop;
@@ -549,7 +679,8 @@ var a = _s[i].I.ActualSize;
 ws[i] = sq ? ih : MathF.Max(10, MathF.Round(ih * (a.X >= 8 && a.Y >= 8 ? Math.Clamp(a.X / a.Y, .55f, 1.25f) : .75f)));
 totW += ws[i] + ib * 2 + (i > 0 ? gap : 0);
 }
-float cx = lm == 3 ? ax - totW * .5f : ax;
+float gOx = MathF.Round(stStyle.OffsetX * sc), gOy = MathF.Round(stStyle.OffsetY * sc);
+float cx = lm is 3 or 6 ? ax - totW * .5f : lm == 5 ? ax - totW : ax;
 for (int i = 0; i < _s.Length; i++)
 {
 ref var sl = ref _s[i];
@@ -572,8 +703,8 @@ continue;
 }
 ref readonly var st = ref items[i];
 float iw = ws[i], bw = iw + ib * 2, bh = ih + ib * 2;
-float sx = lm == 1 ? MathF.Round(ax - (i + 1) * (bw + gap) - 2 * sc) : lm == 2 ? MathF.Round(ax - (i + 1) * (bw + gap)) : MathF.Round(cx);
-float sy = lm == 3 ? MathF.Round(ay - bh - 2 * sc) : lm == 2 ? MathF.Round(ay - bh - 1) : MathF.Round(ay - bh * .5f);
+float sx = MathF.Round((lm == 1 ? ax - (i + 1) * (bw + gap) - 2 * sc : lm == 2 ? ax - (i + 1) * (bw + gap) : cx) + gOx);
+float sy = MathF.Round((lm is 3 or 4 or 5 ? ay - bh - 2 * sc : lm == 6 ? ay + 2 * sc : lm == 2 ? ay - bh - 1 : ay - bh * .5f) + gOy);
 if (sq) sl.B.Set(sx, sy, bw, bh, bd);
 else sl.B.Vis(false);
 Texture* gt = !(st.CanDispel || st.IsHighlight || st.Category == 2) ? null : sq ? _tx.SquareGlowTexture : st.Category == 2 ? _tx.ShieldGlowDownTexture : _tx.ShieldGlowUpTexture;
@@ -584,7 +715,7 @@ float gy = MathF.Max(2, MathF.Round(ih * (sq ? UiTextureLibrary.SqPad : UiTextur
 sl.G.Set(sx + ib - gx, sy + ib - gy, iw + gx * 2, ih + gy * 2, st.CanDispel ? dc : st.IsHighlight ? ic : new(1, .24f, .24f, .96f), gt);
 }
 else sl.G.Vis(false);
-sl.I.Set(sx + ib, sy + ib, iw, ih, st.IconId, sq ? .06f : 0, sq);
+sl.I.Set(sx + ib, sy + ib, iw, ih, st.IconId, sq ? stStyle.IconCrop : 0, sq);
 bool tc = sl.Id != st.StatusId || !ReferenceEquals(sl.Bt, st.TooltipBytes);
 sl.Id = st.StatusId;
 sl.Bt = st.TooltipBytes;
@@ -599,24 +730,20 @@ else if (tc) _tt.Show(sl.I.N, sl.Bt);
 }
 if (sTm && st.Remaining > .05f && st.Remaining < 3600)
 {
-uint fs = (uint)Math.Clamp(MathF.Round(Math.Max(6, pl?.StatusTimerFontSize ?? 9) * sc), 6, 48);
+uint fs = (uint)Math.Clamp(MathF.Round(Math.Max(6, stStyle.TimerFontSize) * sc), 6, 48);
 float th = fs + 2, tw = MathF.Max(bw + 6 * sc, fs * 2.6f);
-var tPos = pl?.StatusTimerPosition ?? PartyStatusTimerPosition.BottomInside;
+var tPos = stStyle.TimerPosition;
 float ty = tPos == PartyStatusTimerPosition.Center ? sy + (bh - th) * .5f : tPos == PartyStatusTimerPosition.BelowIcon ? sy + bh + MathF.Round(sc) : tPos == PartyStatusTimerPosition.TopInside ? sy + ib : sy + bh - fs - 1;
-var tc2 = pl is
-{
-StatusTimerUseLowWarningColor: true
-}
-&& st.Remaining <= pl.StatusTimerLowWarningThreshold ? pl.StatusTimerLowWarningColor : pl?.StatusTimerColor ?? Vector4.One;
-sl.T.Set(MathF.Round(sx + (bw - tw) * .5f + (pl?.StatusTimerOffsetX ?? 0) * sc), MathF.Round(ty + (pl?.StatusTimerOffsetY ?? 0) * sc), tw, th, Fmt.FormatRemaining(st.Remaining, pl?.StatusTimerDecimalThreshold ?? 0), Fmt.Ft(pl?.StatusTimerFont ?? CastFontChoice.MiedingerMed), fs, AlignmentType.Center, tc2, pl?.StatusTimerOutlineColor ?? new(0, 0, 0, .98f));
+var tc2 = stStyle.TimerUseLowWarning && st.Remaining <= stStyle.TimerLowWarningThreshold ? stStyle.TimerLowWarningColor : stStyle.TimerColor;
+sl.T.Set(MathF.Round(sx + (bw - tw) * .5f + stStyle.TimerOffsetX * sc), MathF.Round(ty + stStyle.TimerOffsetY * sc), tw, th, Fmt.FormatRemaining(st.Remaining, stStyle.TimerDecimalThreshold), Fmt.Ft(stStyle.TimerFont), fs, AlignmentType.Center, tc2, stStyle.TimerOutlineColor, false, stStyle.TimerEffect);
 }
 else sl.T.Vis(false);
-if (pl is { ShowStatusStacks: true } && st.Stacks > 1)
+if (stStyle.ShowStacks && st.Stacks > 1)
 {
-uint fs = (uint)Math.Clamp(MathF.Round(Math.Max(6, pl.StatusStackFontSize) * sc), 6, 40);
-var al = pl.StatusStackPosition is PartyStatusStackPosition.TopLeft or PartyStatusStackPosition.BottomLeft ? AlignmentType.Left : AlignmentType.Right;
-float sy2 = pl.StatusStackPosition is PartyStatusStackPosition.BottomLeft or PartyStatusStackPosition.BottomRight ? sy + ib + ih - fs - 1 : sy + ib - 1;
-sl.K.Set(MathF.Round(sx + ib + (al == AlignmentType.Left ? 1 : 0) + pl.StatusStackOffsetX * sc), MathF.Round(sy2 + pl.StatusStackOffsetY * sc), MathF.Max(10, iw - 1), fs + 2, Fmt.Int(st.Stacks), Fmt.Ft(pl.StatusStackFont), fs, al, pl.StatusStackColor, pl.StatusStackOutlineColor);
+uint fs = (uint)Math.Clamp(MathF.Round(Math.Max(6, stStyle.StackFontSize) * sc), 6, 40);
+var al = stStyle.StackPosition is PartyStatusStackPosition.TopLeft or PartyStatusStackPosition.BottomLeft ? AlignmentType.Left : AlignmentType.Right;
+float sy2 = stStyle.StackPosition is PartyStatusStackPosition.BottomLeft or PartyStatusStackPosition.BottomRight ? sy + ib + ih - fs - 1 : sy + ib - 1;
+sl.K.Set(MathF.Round(sx + ib + (al == AlignmentType.Left ? 1 : 0) + stStyle.StackOffsetX * sc), MathF.Round(sy2 + stStyle.StackOffsetY * sc), MathF.Max(10, iw - 1), fs + 2, Fmt.Int(st.Stacks), Fmt.Ft(stStyle.StackFont), fs, al, stStyle.StackColor, stStyle.StackOutlineColor, false, stStyle.StackEffect);
 }
 else sl.K.Vis(false);
 cx += bw + gap;

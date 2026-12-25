@@ -60,7 +60,7 @@ Action openSet = () => main!.IsOpen = true;
 NamePlateModule? np = null;
 var tcb = new TargetCastBarModule(_c.TargetCastBar, _tex, _h, res, Log, ReqSave, () => np?.WantsHideVanillaHudCastBar == true);
 np = new(_c.NamePlates, _tex, _h, res, Log, ReqSave, () => tcb.WantsHideVanillaHudCastBar);
-_m.AddRange([ new PlayerCastBarModule(_c.PlayerCastBar, _tex, _h, res, Log, ReqSave), tcb, new UnitFrameModule(UnitFrameKind.Player, _c.PlayerFrame, _tex, _h, res, Log, ReqSave, openSet, _c.TargetFrame), new UnitFrameModule(UnitFrameKind.Target, _c.TargetFrame, _tex, _h, res, Log, ReqSave, openSet, _c.PlayerFrame), new UnitFrameModule(UnitFrameKind.FocusTarget, _c.FocusFrame, _tex, _h, res, Log, ReqSave, openSet), new PartyListModule(_c.PartyList, _tex, _h, res, Log, ReqSave, openSet), new EnemyListModule(_c.EnemyList, _tex, _h, res, Log, ReqSave), np]);
+_m.AddRange([ new PlayerCastBarModule(_c.PlayerCastBar, _tex, _h, res, Log, ReqSave), tcb, new UnitFrameModule(UnitFrameKind.Player, _c.PlayerFrame, _tex, _h, res, Log, ReqSave, openSet, _c.TargetFrame), new UnitFrameModule(UnitFrameKind.Target, _c.TargetFrame, _tex, _h, res, Log, ReqSave, openSet, _c.PlayerFrame), new UnitFrameModule(UnitFrameKind.TargetOfTarget, _c.TargetOfTargetFrame, _tex, _h, res, Log, ReqSave, openSet, _c.TargetFrame), new UnitFrameModule(UnitFrameKind.FocusTarget, _c.FocusFrame, _tex, _h, res, Log, ReqSave, openSet), new PartyListModule(_c.PartyList, _tex, _h, res, Log, ReqSave, openSet), new EnemyListModule(_c.EnemyList, _tex, _h, res, Log, ReqSave), np]);
 _ed = new(_c, _m, Log, SaveNow, () => { _sp = false; _ssw.Stop(); });
 var sh = new PresetShareModal(_c, _ed, SaveNow);
 var ov = new GlobalEditOverlayWindow(_m, _ed);

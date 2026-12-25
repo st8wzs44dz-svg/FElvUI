@@ -21,6 +21,7 @@ internal sealed class PresetShareModal : Window
         (PresetScopeMask.Theme, "全局主题"),
         (PresetScopeMask.PlayerFrame, "玩家血条"),
         (PresetScopeMask.TargetFrame, "目标血条"),
+        (PresetScopeMask.TargetOfTargetFrame, "目标的目标"),
         (PresetScopeMask.FocusFrame, "焦点目标"),
         (PresetScopeMask.PlayerCastBar, "人物咏唱条"),
         (PresetScopeMask.TargetCastBar, "目标咏唱条"),
@@ -176,7 +177,7 @@ internal sealed class PresetShareModal : Window
                 var env = new PresetShareEnvelope
                 {
                     FormatVersion = PresetShareCodec.CurrentFormatVersion,
-                    PluginVersion = "2.0.1",
+                    PluginVersion = "2.2.0",
                     Name = string.IsNullOrWhiteSpace(_exportName) ? _cfg.ActivePresetName : _exportName.Trim(),
                     Description = _exportDesc.Trim(),
                     CreatedAtUtc = DateTime.UtcNow,
@@ -235,7 +236,7 @@ internal sealed class PresetShareModal : Window
         var st = ImGui.GetStyle();
         float lineH = ImGui.GetTextLineHeight();
         float frameH = ImGui.GetFrameHeight();
-        float previewCardH = st.WindowPadding.Y * 2f + lineH * 2f + frameH * 5f + st.ItemSpacing.Y * 7f + 16f;
+        float previewCardH = st.WindowPadding.Y * 2f + lineH * 2f + frameH * 6f + st.ItemSpacing.Y * 8f + 16f;
         if (ImGui.BeginChild("ImportPreviewCard", new Vector2(-1, previewCardH), true))
         {
             ImGui.TextColored(new Vector4(0.45f, 0.92f, 0.66f, 1f), $"校验通过：{(_decoded.Name)}");

@@ -129,7 +129,7 @@ return sc;
 }
 protected static uint Fs(int sz, float sc, float mx = 56) => (uint)Math.Clamp(MathF.Round(sz * sc), 6, mx);
 public bool TryGetEditScreenRect(out Vector2 tl, out Vector2 sz) => VanillaHudAnchor.Rect(Root, out tl, out sz);
-public void ApplyEditDragDelta(Vector2 d)
+public virtual void ApplyEditDragDelta(Vector2 d)
 {
 VanillaHudAnchor.Vp(out float vw, out float vh);
 Cfg.AnchorToVanillaHud = false;
@@ -207,14 +207,15 @@ bool pul = tC != null && st == 1 && intr && tC.InterruptiblePulseAlert;
 var bCol = pul ? Vector4.Lerp(tC!.InterruptibleCastColor, Vector4.One, ctx.Pulse * .45f) : cfg.BorderColor;
 if (pul)
 {
-float g = MathF.Max(2, MathF.Round(2 * sc));
+float g = MathF.Max(1, MathF.Round(tC!.InterruptibleGlowSize * sc));
 n.Glow.Set(-g, -g, w + g * 2, h + g * 2, new(bCol.X, bCol.Y, bCol.Z, .55f + .3f * ctx.Pulse));
 }
 else n.Glow.Vis(false);
 if (wI)
 {
 bool lf = cfg.IconPosition == CastIconPosition.Left;
-if (gp <= 0)
+float iOx = MathF.Round(cfg.IconOffsetX * sc), iOy = MathF.Round(cfg.IconOffsetY * sc);
+if (gp <= 0 && cfg.IconSize <= .5f && MathF.Abs(cfg.IconOffsetX) <= .1f && MathF.Abs(cfg.IconOffsetY) <= .1f && cfg.IconShowBorder)
 {
 float ix = lf ? b : w - b - barH;
 n.IcB.Vis(false);
@@ -225,11 +226,13 @@ barW = MathF.Max(30, w - barH - b * 3);
 }
 else
 {
-float iz = MathF.Max(10, cfg.IconSize > .5f ? MathF.Round(cfg.IconSize * sc) : barH), bs = iz + b * 2;
+float iz = MathF.Max(10, cfg.IconSize > .5f ? MathF.Round(cfg.IconSize * sc) : barH);
+float ib = cfg.IconShowBorder ? b : 0, bs = iz + ib * 2;
 float ix = lf ? 0 : w - bs, iy = MathF.Round((h - bs) * .5f);
-n.IcB.Set(ix, iy, bs, bs, bCol);
-n.IcBg.Set(ix + b, iy + b, iz, iz, cfg.BackgroundColor);
-n.Ic.Set(ix + b, iy + b, iz, iz, ic, cfg.IconCrop);
+if (cfg.IconShowBorder) n.IcB.Set(ix + iOx, iy + iOy, bs, bs, bCol);
+else n.IcB.Vis(false);
+n.IcBg.Set(ix + ib + iOx, iy + ib + iOy, iz, iz, cfg.BackgroundColor);
+n.Ic.Set(ix + ib + iOx, iy + ib + iOy, iz, iz, ic, cfg.IconCrop);
 bX = lf ? bs + gp : 0;
 bW = MathF.Max(40, w - bs - gp);
 bL = bX + b;
@@ -266,29 +269,57 @@ float sw = MathF.Max(4, MathF.Round(cfg.SparkWidth * sc));
 n.Spk.Set(MathF.Round(bL + fw - sw * .5f), b, sw, barH, cfg.SparkColor, tx.SparkTexture);
 }
 else n.Spk.Vis(false);
-float pad = MathF.Round(6 * sc);
+float pad = MathF.Round(cfg.TextPaddingX * sc);
 uint nFs = (uint)Math.Clamp(MathF.Round(cfg.SpellNameFontSize * sc), 6, 64);
 uint tFs = (uint)Math.Clamp(MathF.Round(cfg.CastTimeFontSize * sc), 6, 64);
 bool shT = cfg.ShowCastTime && st != 3;
 string ts = shT ? Fmt.CastTime(el, tot, fp, ch, cfg.TimeFormat, cfg.TimeDecimals) : "";
 float tW = shT ? Fmt.EstimateTextWidth(ts, tFs, 8 * sc, 28 * sc, barW * .48f) : 0;
+bool sameAuto = cfg.SpellNameAnchor == FrameAnchor.Auto && cfg.CastTimeAnchor == FrameAnchor.Auto;
 if (cfg.ShowSpellName)
 {
+if (cfg.SpellNameAnchor == FrameAnchor.Auto)
+{
 float nh = MathF.Max(barH, nFs + 4);
-n.Nm.Set(MathF.Round(bL + pad + cfg.SpellNameOffsetX * sc), MathF.Round(b + (barH - nh) * .5f + cfg.SpellNameOffsetY * sc), MathF.Max(24, barW - pad * 2 - (shT ? tW + 4 : 0)), nh, sp, Fmt.Ft(cfg.SpellNameFont), nFs, AlignmentType.Left, cfg.SpellNameColor, cfg.SpellNameOutlineColor, true);
+n.Nm.Set(MathF.Round(bL + pad + cfg.SpellNameOffsetX * sc), MathF.Round(b + (barH - nh) * .5f + cfg.SpellNameOffsetY * sc), MathF.Max(24, barW - pad * 2 - (shT && sameAuto ? tW + 4 : 0)), nh, sp, Fmt.Ft(cfg.SpellNameFont), nFs, Fmt.Al(cfg.SpellNameAlign, AlignmentType.Left), cfg.SpellNameColor, cfg.SpellNameOutlineColor, true, cfg.SpellNameEffect);
+}
+else
+{
+float nEst = Fmt.EstimateTextWidth(sp, nFs, 8 * sc, 28 * sc, barW + 80 * sc);
+TextLayout.Resolve(cfg.SpellNameAnchor, cfg.SpellNameAlign, bL, b, barW, barH, bX, 0, bW, h, pad, sc, nFs, nEst, true, cfg.SpellNameOffsetX, cfg.SpellNameOffsetY, out float nx, out float ny, out float nw, out float nh, out var nAl);
+n.Nm.Set(nx, ny, nw, nh, sp, Fmt.Ft(cfg.SpellNameFont), nFs, nAl, cfg.SpellNameColor, cfg.SpellNameOutlineColor, true, cfg.SpellNameEffect);
+}
 }
 else n.Nm.Vis(false);
 if (shT)
 {
+if (cfg.CastTimeAnchor == FrameAnchor.Auto)
+{
 float th = MathF.Max(barH, tFs + 4);
-n.Tm.Set(MathF.Round(bL + barW - tW - pad + cfg.CastTimeOffsetX * sc), MathF.Round(b + (barH - th) * .5f + cfg.CastTimeOffsetY * sc), tW, th, ts, Fmt.Ft(cfg.CastTimeFont), tFs, AlignmentType.Right, cfg.CastTimeColor, cfg.CastTimeOutlineColor);
+n.Tm.Set(MathF.Round(bL + barW - tW - pad + cfg.CastTimeOffsetX * sc), MathF.Round(b + (barH - th) * .5f + cfg.CastTimeOffsetY * sc), tW, th, ts, Fmt.Ft(cfg.CastTimeFont), tFs, Fmt.Al(cfg.CastTimeAlign, AlignmentType.Right), cfg.CastTimeColor, cfg.CastTimeOutlineColor, false, cfg.CastTimeEffect);
+}
+else
+{
+TextLayout.Resolve(cfg.CastTimeAnchor, cfg.CastTimeAlign, bL, b, barW, barH, bX, 0, bW, h, pad, sc, tFs, tW, false, cfg.CastTimeOffsetX, cfg.CastTimeOffsetY, out float tx2, out float ty2, out float tw2, out float th2, out var tAl);
+n.Tm.Set(tx2, ty2, tw2, th2, ts, Fmt.Ft(cfg.CastTimeFont), tFs, tAl, cfg.CastTimeColor, cfg.CastTimeOutlineColor, false, cfg.CastTimeEffect);
+}
 }
 else n.Tm.Vis(false);
 if (pC is { ShowLatencyText: true } && act && lat > 1)
 {
 uint lFs = (uint)Math.Clamp(MathF.Round(pC.LatencyFontSize * sc), 6, 48);
+string ls = $"{Fmt.Int((int)MathF.Round(lat))}ms";
+if (pC.LatencyTextAnchor == FrameAnchor.Auto)
+{
 float lw = MathF.Round(72 * sc), lh = lFs + 4;
-n.Lat.Set(ch ? MathF.Round(bL + 1) : MathF.Round(bL + barW - lw - 1), MathF.Round(-lh), lw, lh, $"{Fmt.Int((int)MathF.Round(lat))}ms", FontType.MiedingerMed, lFs, ch ? AlignmentType.Left : AlignmentType.Right, pC.LatencyTextColor, new(0, 0, 0, .95f));
+n.Lat.Set(MathF.Round((ch ? bL + 1 : bL + barW - lw - 1) + pC.LatencyTextOffsetX * sc), MathF.Round(-lh + pC.LatencyTextOffsetY * sc), lw, lh, ls, Fmt.Ft(pC.LatencyTextFont), lFs, Fmt.Al(pC.LatencyTextAlign, ch ? AlignmentType.Left : AlignmentType.Right), pC.LatencyTextColor, pC.LatencyTextOutlineColor, false, pC.LatencyTextEffect);
+}
+else
+{
+float lEst = Fmt.EstimateTextWidth(ls, lFs, 6 * sc, 32 * sc, MathF.Max(72 * sc, barW));
+TextLayout.Resolve(pC.LatencyTextAnchor, pC.LatencyTextAlign, bL, b, barW, barH, bX, 0, bW, h, pad, sc, lFs, lEst, false, pC.LatencyTextOffsetX, pC.LatencyTextOffsetY, out float lx, out float ly, out float lw, out float lh, out var lAl);
+n.Lat.Set(lx, ly, lw, lh, ls, Fmt.Ft(pC.LatencyTextFont), lFs, lAl, pC.LatencyTextColor, pC.LatencyTextOutlineColor, false, pC.LatencyTextEffect);
+}
 }
 else n.Lat.Vis(false);
 }
@@ -658,8 +689,8 @@ return;
 }
 if (st is 1 or 5)
 {
-if (intr && Cfg.ShowInterruptibleTag) sp = $"[可打断] {sp}";
-if (Cfg.ShowCastTarget && ct.Length > 0) sp = $"{sp} → {ct}";
+if (intr && Cfg.ShowInterruptibleTag && !string.IsNullOrEmpty(Cfg.InterruptibleTagText)) sp = $"{Cfg.InterruptibleTagText} {sp}";
+if (Cfg.ShowCastTarget && ct.Length > 0) sp = $"{sp}{Cfg.CastTargetSeparator}{ct}";
 }
 CastRenderer.Draw(_n, Cfg, Tex, in ctx, st, sp, ic, el, tot, pr, al, false, intr, 0, 0);
 }
@@ -693,13 +724,28 @@ private string _hidAn = "";
 private float _pc;
 private bool _col, _cSync;
 private StateSig _sig;
-public override string Id => kind == UnitFrameKind.Target ? "target_frame" : kind == UnitFrameKind.FocusTarget ? "focus_frame" : "player_frame";
-public override string DisplayName => kind == UnitFrameKind.Target ? "目标血条" : kind == UnitFrameKind.FocusTarget ? "焦点目标" : "玩家血条";
+public override string Id => kind == UnitFrameKind.Target ? "target_frame" : kind == UnitFrameKind.TargetOfTarget ? "target_of_target_frame" : kind == UnitFrameKind.FocusTarget ? "focus_frame" : "player_frame";
+public override string DisplayName => kind == UnitFrameKind.Target ? "目标血条" : kind == UnitFrameKind.TargetOfTarget ? "目标的目标" : kind == UnitFrameKind.FocusTarget ? "焦点目标" : "玩家血条";
 public override string Category => "血条与框体";
+public override string? PositionEditHint => kind == UnitFrameKind.TargetOfTarget && Cfg.AnchorToTargetFrame ? "跟随目标血条停靠（拖动微调相对偏移）" : null;
 public override int DefaultEditPreviewIndex => kind == UnitFrameKind.Player ? 2 : 1;
 public override string[] PreviewModeLabels => ["关闭", "普通状态", "护盾与残影", "低血量警示", "无敌 / 死而不僵"];
-protected override string AddonName => kind == UnitFrameKind.FocusTarget ? "_FocusTargetInfo" : kind == UnitFrameKind.Player ? "_ParameterWidget" : Cfg.TargetAnchorMode == TargetVanillaAnchorMode.SplitMainTarget ? "_TargetInfoMainTarget" : Cfg.TargetAnchorMode == TargetVanillaAnchorMode.CombinedTargetInfo ? "_TargetInfo" : VanillaHudAnchor.Loaded("_TargetInfoMainTarget") ? "_TargetInfoMainTarget" : "_TargetInfo";
-protected override bool WantHide => Cfg.Enabled && Cfg.HideVanillaHud;
+protected override string AddonName => kind == UnitFrameKind.TargetOfTarget ? "" : kind == UnitFrameKind.FocusTarget ? "_FocusTargetInfo" : kind == UnitFrameKind.Player ? "_ParameterWidget" : Cfg.TargetAnchorMode == TargetVanillaAnchorMode.SplitMainTarget ? "_TargetInfoMainTarget" : Cfg.TargetAnchorMode == TargetVanillaAnchorMode.CombinedTargetInfo ? "_TargetInfo" : VanillaHudAnchor.Loaded("_TargetInfoMainTarget") ? "_TargetInfoMainTarget" : "_TargetInfo";
+protected override bool WantHide => kind != UnitFrameKind.TargetOfTarget && Cfg.Enabled && Cfg.HideVanillaHud;
+public override void ApplyEditDragDelta(Vector2 d)
+{
+if (kind == UnitFrameKind.TargetOfTarget && Cfg.AnchorToTargetFrame && Root != null)
+{
+float ps = VanillaHudAnchor.Ps(Root);
+float sc = Math.Clamp((Cfg.FollowVanillaHudScale ? VanillaHudAnchor.UiScale() / ps : 1) * Fmt.Clamp(Cfg.Scale, .4f, 3, 1), .4f, 3);
+float inv = 1f / MathF.Max(.01f, ps * sc);
+Cfg.TotOffsetX = Fmt.Clamp(Cfg.TotOffsetX + d.X * inv, -2000f, 2000f, 0f);
+Cfg.TotOffsetY = Fmt.Clamp(Cfg.TotOffsetY + d.Y * inv, -2000f, 2000f, 0f);
+ConfigSanitizer.Bump();
+return;
+}
+base.ApplyEditDragDelta(d);
+}
 protected override void OnLayerChanged()
 {
 _cSync = false;
@@ -731,9 +777,9 @@ _totB = new(rt);
 _totBar = new(rt, false);
 _totN = new(rt, FontType.Axis, 10, AlignmentType.Left, true);
 }
-_cast = kind == UnitFrameKind.FocusTarget ? new(rt) : null;
-_menu = kind == UnitFrameKind.Player ? EntityInteract.SelfMenu(() => _int!.EntityId, openSet) : null;
-_int = new(rt, kind == UnitFrameKind.Player ? () => _menu?.Open() : null);
+_cast = kind is UnitFrameKind.FocusTarget or UnitFrameKind.TargetOfTarget ? new(rt) : null;
+_menu = kind is UnitFrameKind.Player or UnitFrameKind.TargetOfTarget ? EntityInteract.SelfMenu(() => _int!.EntityId, openSet) : null;
+_int = new(rt, _menu != null ? () => _menu.Open() : null);
 VanillaHudAnchor.SetVis(rt, false);
 return rt;
 }
@@ -750,7 +796,7 @@ if (_hidAn != an)
 if (_hidAn.Length > 0) Hider.SetHidden(_hidAn, false);
 _hidAn = an;
 }
-Hider.SetHidden(an, ctx.En && WantHide && ctx.Li);
+if (an.Length > 0) Hider.SetHidden(an, ctx.En && WantHide && ctx.Li);
 if (Root == null || _int == null || !Cfg.Enabled || !ctx.Li || ctx.Hide)
 {
 if (_int != null)
@@ -776,9 +822,22 @@ else Root.RemoveNodeFlags(NodeFlags.HasCollision, NodeFlags.RespondToMouse);
 _int.EnI = wc;
 _int.EnM = Cfg.EnableNativeContextMenu;
 _int.EnMo = Cfg.EnableMouseOverTarget;
-_int.Local = kind == UnitFrameKind.Player;
 bool pv = PreviewModeIndex != 0;
-GameObject* o = pv ? null : kind == UnitFrameKind.Target ? ctx.Tgt : kind == UnitFrameKind.FocusTarget ? ctx.Foc : (GameObject*)ctx.Lp;
+GameObject* o = null;
+if (!pv)
+{
+if (kind == UnitFrameKind.TargetOfTarget)
+{
+if (ctx.Tgt != null && ctx.Tgt->IsCharacter())
+{
+o = FrameCache.ResO(((Character*)ctx.Tgt)->GetTargetId());
+if (o != null && !FrameCache.IsLiveObject(o)) o = null;
+if (o != null && Cfg.HideWhenTargetIsSelf && o == (GameObject*)ctx.Lp) o = null;
+}
+}
+else o = kind == UnitFrameKind.Target ? ctx.Tgt : kind == UnitFrameKind.FocusTarget ? ctx.Foc : (GameObject*)ctx.Lp;
+}
+_int.Local = kind == UnitFrameKind.Player || (kind == UnitFrameKind.TargetOfTarget && !pv && o != null && o->EntityId != 0 && o->EntityId == ctx.LpE);
 if (!pv && (o == null || (!ctx.Cb && !Cfg.ShowOutOfCombat)))
 {
 _int.ClearMo();
@@ -792,24 +851,25 @@ return;
 string nm, invL = "", totN = "", cN = "";
 byte job, lvl, totJ = 0;
 bool isPc, hos, neu, dead, hD = false, hT = false, totH = false, hC = false, cIn = false;
-uint hp, mHp, res = 0, mRes = 0, eIc = 0, eid = 0, totE = 0;
+uint hp, mHp, res = 0, mRes = 0, eIc = 0, eid = 0, totE = 0, cIc = 0;
 float hpP, trP, shP, rP = 0, dist = 0, totP = 0, cP = 0, cR = 0;
 int rK = 0, inv = 0;
 if (pv)
 {
 _pc += ctx.Dt;
-job = ctx.Job > 0 ? ctx.Job : (byte)25;
+bool isTot = kind == UnitFrameKind.TargetOfTarget;
+job = isTot ? (byte)19 : ctx.Job > 0 ? ctx.Job : (byte)25;
 lvl = 100;
-hos = kind != UnitFrameKind.Player;
+hos = kind is UnitFrameKind.Target or UnitFrameKind.FocusTarget;
 isPc = !hos;
 neu = dead = false;
-nm = kind == UnitFrameKind.Target ? "领主·演示目标" : kind == UnitFrameKind.FocusTarget ? "焦点·演示首领" : "光之战士";
+nm = kind == UnitFrameKind.Target ? "领主·演示目标" : isTot ? "主坦克" : kind == UnitFrameKind.FocusTarget ? "焦点·演示首领" : "光之战士";
 (hpP, trP, shP, inv, invL) = PreviewModeIndex switch
 {
-2 => (Math.Clamp(.68f + MathF.Sin(_pc * 1.4f) * .22f, .35f, 1), 0, .3f, 0, ""), 3 => (.18f, .29f, 0, 0, ""), 4 => (.08f, .22f, 0, _pc % 4 < 2 ? 1 : 2, _pc % 4 < 2 ? "神圣领域" : "死而不僵!"), _ => (hos ? .746f : 1, hos ? .746f : 1, hos ? 0 : .18f, 0, "")
+2 => (Math.Clamp(.68f + MathF.Sin(_pc * 1.4f) * .22f, .35f, 1), 0, .3f, 0, ""), 3 => (.18f, .29f, 0, 0, ""), 4 => (.08f, .22f, 0, _pc % 4 < 2 ? 1 : 2, _pc % 4 < 2 ? "神圣领域" : "死而不僵!"), _ => isTot ? (.88f, .88f, .12f, 0, "") : (hos ? .746f : 1, hos ? .746f : 1, hos ? 0 : .18f, 0, "")
 };
 if (PreviewModeIndex == 2) trP = Math.Clamp(hpP + .14f, 0, 1);
-mHp = hos ? 65_000_000u : 142_850u;
+mHp = hos ? 65_000_000u : isTot ? 198_000u : 142_850u;
 hp = (uint)MathF.Round(mHp * hpP);
 if (Cfg.ShowResourceBar)
 {
@@ -829,6 +889,7 @@ cN = "坦克死刑";
 cP = (_pc * .35f) % 1;
 cR = 3 * (1 - cP);
 cIn = PreviewModeIndex == 3;
+cIc = 212103u;
 eIc = hos ? 61703u : 0;
 }
 else
@@ -911,6 +972,7 @@ if (ci != null && ctx.Cache!.CG.Active(eid, ch, ci, in ctx.Rep, ctx.Dt))
 hC = true;
 var m = Res.Act((ActionType)ci->ActionType, ci->ActionId);
 cN = m.Name.Length > 0 ? m.Name : "咏唱中...";
+cIc = m.Icon;
 cP = Math.Clamp(ci->CurrentCastTime / ci->TotalCastTime, 0, 1);
 cR = MathF.Max(0, ci->TotalCastTime - ci->CurrentCastTime);
 cIn = ci->Interruptible;
@@ -948,6 +1010,7 @@ sa = StateSig.H(sa, (int)MathF.Round(trP * 500));
 sa = StateSig.H(sa, (int)MathF.Round(shP * 100));
 sa = StateSig.H(sa, ((uint)job << 24) | ((uint)lvl << 16) | (uint)totJ);
 sa = StateSig.H(sa, eIc);
+sa = StateSig.H(sa, cIc);
 sa = StateSig.H(sa, uFlags);
 ulong sb = StateSig.H(14695981039346656037UL, nm);
 sb = StateSig.H(sb, totN);
@@ -966,30 +1029,58 @@ _sig = sig;
 VanillaHudAnchor.SetVis(Root, true);
 VanillaHudAnchor.SyncCol(Root, ref _cSync, colChg);
 float w = MathF.Max(90, MathF.Round(Cfg.Width * sc)), h = MathF.Max(14, MathF.Round(Cfg.Height * sc));
-Root.Position = new(MathF.Round(Cfg.NormX * ctx.VpW / ps - w * .5f), MathF.Round(Cfg.NormY * ctx.VpH / ps - h * .5f));
+if (kind == UnitFrameKind.TargetOfTarget && Cfg.AnchorToTargetFrame && peer != null)
+{
+float pSc = Math.Clamp((peer.FollowVanillaHudScale ? ctx.UiSc / ps : 1) * Fmt.Clamp(peer.Scale, .4f, 3, 1), .4f, 3);
+float pW = MathF.Max(90, MathF.Round(peer.Width * pSc)), pH = MathF.Max(14, MathF.Round(peer.Height * pSc));
+float pX = MathF.Round(peer.NormX * ctx.VpW / ps - pW * .5f), pY = MathF.Round(peer.NormY * ctx.VpH / ps - pH * .5f);
+float tGap = MathF.Round(Cfg.TotGap * sc);
+var (btx, bty) = Cfg.TotAnchor switch
+{
+SubBarAnchor.BottomLeft => (pX, pY + pH + tGap), SubBarAnchor.TopRight => (pX + pW - w, pY - h - tGap), SubBarAnchor.TopLeft => (pX, pY - h - tGap), SubBarAnchor.OutsideRight => (pX + pW + tGap, pY + (pH - h) * .5f), SubBarAnchor.OutsideLeft => (pX - w - tGap, pY + (pH - h) * .5f), _ => (pX + pW - w, pY + pH + tGap)
+};
+Root.Position = new(MathF.Round(btx + Cfg.TotOffsetX * sc), MathF.Round(bty + Cfg.TotOffsetY * sc));
+}
+else Root.Position = new(MathF.Round(Cfg.NormX * ctx.VpW / ps - w * .5f), MathF.Round(Cfg.NormY * ctx.VpH / ps - h * .5f));
 Root.Size = new(w, h);
 var bCol = inv == 2 && Cfg.EnableInvulnHighlight ? Cfg.WalkingDeadBorderColor : inv == 1 && Cfg.EnableInvulnHighlight ? Cfg.InvulnBorderColor : Cfg.EnableLowHpAlert && !dead && hpP * 100 <= Cfg.LowHpThresholdPct ? Cfg.LowHpBorderColor : Cfg.BorderColor;
 _out.Set(0, 0, w, h, bCol);
 bool hasR = Cfg.ShowResourceBar && rK != 0;
-float rH = hasR ? MathF.Max(2, MathF.Round(Fmt.Clamp(Cfg.ResourceBarHeight, 2, 18, 5) * sc)) : 0, rD = hasR ? MathF.Max(1, bw) : 0;
-float inW = MathF.Max(40, w - bw * 2), hpH = MathF.Max(8, h - bw * 2 - rH - rD);
+bool rSep = hasR && (Cfg.ResourceBarGap > .5f || Cfg.ResourceBarWidth > .5f || MathF.Abs(Cfg.ResourceBarOffsetX) > .1f || MathF.Abs(Cfg.ResourceBarOffsetY) > .1f);
+float rH = hasR ? MathF.Max(2, MathF.Round(Fmt.Clamp(Cfg.ResourceBarHeight, 2, 24, 5) * sc)) : 0, rD = hasR && !rSep ? MathF.Max(1, bw) : 0;
+float inW = MathF.Max(40, w - bw * 2), hpH = MathF.Max(8, h - bw * 2 - (rSep ? 0 : rH + rD));
+float pad = MathF.Round(Cfg.TextPaddingX * sc);
 var bTx = Tex.GetBar(Cfg.BarTexture);
 var uCol = dead ? Cfg.DeadColor : hos ? Cfg.HostileColor : neu ? Cfg.NeutralColor : !isPc ? Cfg.FriendlyNpcColor : Cfg.UseJobColorForPlayers ? JobPalette.JobColor(job) : Cfg.CustomPlayerColor;
 _hp.Set(bw, bw, inW, hpH, Cfg.BackgroundColor, hpP, !dead && Cfg.DarkModeHealth ? Cfg.DarkHealthFillColor : uCol, bTx, Cfg.ShowDamageTrail, trP, Cfg.DamageTrailColor, Cfg.ShowShieldBar && !dead, shP, Cfg.ShieldColor, Cfg.ShieldEdgeColor, MathF.Max(1, MathF.Round(sc)));
 int tkC = Cfg.ShowThresholdTicks ? Math.Min(5, Cfg.ThresholdTickPercents.Count) : 0;
-for (int i = 0; i < 5; i++) if (i < tkC)
-{
-float tw = MathF.Max(1, MathF.Round(sc));
-_ticks[i].Set(MathF.Round(bw + inW * Math.Clamp(Cfg.ThresholdTickPercents[i] * .01f, .02f, .98f) - tw * .5f), bw, tw, hpH, Cfg.ThresholdTickColor);
-}
+float tkW = MathF.Max(1, MathF.Round(MathF.Max(1f, Cfg.ThresholdTickWidth) * sc));
+for (int i = 0; i < 5; i++) if (i < tkC) _ticks[i].Set(MathF.Round(bw + inW * Math.Clamp(Cfg.ThresholdTickPercents[i] * .01f, .02f, .98f) - tkW * .5f), bw, tkW, hpH, Cfg.ThresholdTickColor);
 else _ticks[i].Vis(false);
 if (hasR)
 {
-float dy = bw + hpH, ry = dy + rD;
-_rDiv.Set(bw, dy, inW, rD, bCol);
-_rBg.Set(bw, ry, inW, rH, Cfg.BackgroundColor);
-_rFill.Set(bw, ry, MathF.Round(inW * rP), rH, rK == 2 ? Cfg.GpColor : rK == 3 ? Cfg.CpColor : Cfg.MpColor, bTx);
-if (Cfg.ShowResourceText && rH >= 9) _resT.Set(bw + inW - MathF.Round(74 * sc), ry - 1, MathF.Round(70 * sc), rH + 2, Fmt.AbbrevUnit(res), FontType.MiedingerMed, (uint)Math.Clamp(rH - 1, 7, 16), AlignmentType.Right, Vector4.One, new(0, 0, 0, .95f));
+float rW = rSep && Cfg.ResourceBarWidth > .5f ? MathF.Max(20, MathF.Round(Cfg.ResourceBarWidth * sc)) : inW;
+float rX = rSep ? MathF.Round(bw + (inW - rW) * .5f + Cfg.ResourceBarOffsetX * sc) : bw;
+float rY = rSep ? MathF.Round(h + MathF.Round(Cfg.ResourceBarGap * sc) + bw + Cfg.ResourceBarOffsetY * sc) : bw + hpH + rD;
+if (rSep) _rDiv.Set(rX - bw, rY - bw, rW + bw * 2, rH + bw * 2, bCol);
+else _rDiv.Set(bw, bw + hpH, inW, rD, bCol);
+_rBg.Set(rX, rY, rW, rH, Cfg.BackgroundColor);
+_rFill.Set(rX, rY, MathF.Round(rW * rP), rH, rK == 2 ? Cfg.GpColor : rK == 3 ? Cfg.CpColor : Cfg.MpColor, bTx);
+if (Cfg.ShowResourceText)
+{
+string rTxt = Cfg.ResourceTextFormat switch
+{
+ResourceTextFormat.Exact => $"{res:N0}", ResourceTextFormat.Percent => Fmt.Pct((int)MathF.Round(rP * 100)), ResourceTextFormat.CurrentAndMax => $"{Fmt.AbbrevUnit(res)} / {Fmt.AbbrevUnit(mRes)}", _ => Fmt.AbbrevUnit(res)
+};
+uint rFs = Fs(Cfg.ResourceTextFontSize, sc, 48);
+float rEst = Fmt.EstimateTextWidth(rTxt, rFs, 6 * sc, 24 * sc, MathF.Max(rW, inW));
+if (Cfg.ResourceTextAnchor == FrameAnchor.Auto) _resT.Set(MathF.Round(rX + rW - rEst - MathF.Round(2 * sc) + Cfg.ResourceTextOffsetX * sc), MathF.Round(rY + (rH - (rFs + 2)) * .5f + Cfg.ResourceTextOffsetY * sc), rEst, rFs + 2, rTxt, Fmt.Ft(Cfg.ResourceTextFont), rFs, Fmt.Al(Cfg.ResourceTextAlign, AlignmentType.Right), Cfg.ResourceTextColor, Cfg.ResourceTextOutlineColor, false, Cfg.ResourceTextEffect);
+else
+{
+TextLayout.Resolve(Cfg.ResourceTextAnchor, Cfg.ResourceTextAlign, rX, rY, rW, rH, rSep ? rX - bw : rX, rSep ? rY - bw : rY, rSep ? rW + bw * 2 : rW, rSep ? rH + bw * 2 : rH, pad, sc, rFs, rEst, false, Cfg.ResourceTextOffsetX, Cfg.ResourceTextOffsetY, out float rtx, out float rty, out float rtw, out float rth, out var rtAl);
+_resT.Set(rtx, rty, rtw, rth, rTxt, Fmt.Ft(Cfg.ResourceTextFont), rFs, rtAl, Cfg.ResourceTextColor, Cfg.ResourceTextOutlineColor, false, Cfg.ResourceTextEffect);
+}
+}
 else _resT.Vis(false);
 }
 else
@@ -999,60 +1090,94 @@ _rBg.Vis(false);
 _rFill.Vis(false);
 _resT.Vis(false);
 }
-float pad = MathF.Round(6 * sc);
 bool flt = Cfg.NamePosition == UnitNamePosition.FloatingTop;
 uint nFs = Fs(Cfg.NameFontSize, sc, 64), hFs = Fs(Cfg.HpFontSize, sc, 64);
-string mS = inv != 0 ? (hD ? $"{invL}  {Fmt.Tenth(dist)}y" : invL) : hD ? $"{Fmt.Tenth(dist)}y" : "";
+string mS = Cfg.ShowInvulnText && inv != 0 ? (hD ? $"{invL}  {Fmt.Tenth(dist)}y" : invL) : hD ? $"{Fmt.Tenth(dist)}y" : "";
 float mW = 0;
 if (mS.Length > 0)
 {
-uint mFs = Fs(11, sc, 40);
-mW = Fmt.EstimateTextWidth(mS, mFs, 8 * sc, 24 * sc, w * .48f);
-_meta.Set(MathF.Round(w - mW - 1), MathF.Round(-(mFs + 4) - 1), mW, mFs + 4, mS, FontType.MiedingerMed, mFs, AlignmentType.Right, inv == 2 ? Cfg.WalkingDeadBorderColor : inv == 1 ? Cfg.InvulnBorderColor : dist > Cfg.DistanceAlertYalms ? Cfg.DistanceOutOfRangeColor : Cfg.DistanceNormalColor, new(0, 0, 0, .95f));
+uint mFs = Fs(Cfg.MetaFontSize, sc, 48);
+mW = Fmt.EstimateTextWidth(mS, mFs, 8 * sc, 24 * sc, w * .65f);
+var mCol = Cfg.ShowInvulnText && inv == 2 ? Cfg.WalkingDeadBorderColor : Cfg.ShowInvulnText && inv == 1 ? Cfg.InvulnBorderColor : dist > Cfg.DistanceAlertYalms ? Cfg.DistanceOutOfRangeColor : Cfg.DistanceNormalColor;
+if (Cfg.MetaAnchor == FrameAnchor.Auto) _meta.Set(MathF.Round(w - mW - 1 + Cfg.MetaOffsetX * sc), MathF.Round(-(mFs + 4) - 1 + Cfg.MetaOffsetY * sc), mW, mFs + 4, mS, Fmt.Ft(Cfg.MetaFont), mFs, Fmt.Al(Cfg.MetaAlign, AlignmentType.Right), mCol, Cfg.MetaOutlineColor, false, Cfg.MetaEffect);
+else
+{
+TextLayout.Resolve(Cfg.MetaAnchor, Cfg.MetaAlign, bw, bw, inW, hpH, 0, 0, w, h, pad, sc, mFs, mW, false, Cfg.MetaOffsetX, Cfg.MetaOffsetY, out float mx, out float my, out float mw, out float mh, out var mAl);
+_meta.Set(mx, my, mw, mh, mS, Fmt.Ft(Cfg.MetaFont), mFs, mAl, mCol, Cfg.MetaOutlineColor, false, Cfg.MetaEffect);
+}
 }
 else _meta.Vis(false);
 string hpS = !Cfg.ShowHpText ? "" : dead ? "战斗不能" : FormatHp(hp, mHp, hpP, shP);
 float hpBW = hpS.Length > 0 ? Fmt.EstimateTextWidth(hpS, hFs, 8 * sc, 30 * sc, flt ? inW - pad * 2 : inW * .6f) : 0;
 if (Cfg.ShowName)
 {
-string dn = !Cfg.ShowLevelAndJob || lvl == 0 ? nm : isPc && JobPalette.Abbr(job) is
-{
-Length: > 0
-}
-ab ? $"{nm} [{ab}]" : $"Lv.{lvl} {nm}";
+string nmTrim = Cfg.MaxNameChars > 0 && nm.Length > Cfg.MaxNameChars ? nm[..Cfg.MaxNameChars] : nm;
+string dn = !Cfg.ShowLevelAndJob || lvl == 0 ? nmTrim : isPc && JobPalette.Abbr(job) is { Length: > 0 } ab ? $"{nmTrim} [{ab}]" : $"Lv.{lvl} {nmTrim}";
 var nc = !Cfg.DarkModeHealth || dead ? Cfg.NameColor : isPc && job > 0 ? JobPalette.RdColor(job) : JobPalette.Lift(uCol, .22f);
-float nh = flt ? nFs + 4 : MathF.Max(hpH, nFs + 4), nx = flt ? 1 : bw + pad, ny = flt ? MathF.Round(-nh - 1) : MathF.Round(bw + (hpH - nh) * .5f);
-float nw = MathF.Max(28, flt ? w - mW - 2 : inW - pad * 2 - hpBW - 4);
+float nx, ny, nw, nh;
+AlignmentType nAl;
+if (Cfg.NameAnchor == FrameAnchor.Auto)
+{
+nh = flt ? nFs + 4 : MathF.Max(hpH, nFs + 4);
+nx = MathF.Round((flt ? 1 : bw + pad) + Cfg.NameOffsetX * sc);
+ny = MathF.Round((flt ? -nh - 1 : bw + (hpH - nh) * .5f) + Cfg.NameOffsetY * sc);
+nw = MathF.Max(28, flt ? w - (Cfg.MetaAnchor == FrameAnchor.Auto ? mW : 0) - 2 : inW - pad * 2 - (Cfg.HpAnchor == FrameAnchor.Auto ? hpBW + 4 : 0));
+nAl = Fmt.Al(Cfg.NameAlign, AlignmentType.Left);
+}
+else
+{
+float nEst = Fmt.EstimateTextWidth(dn, nFs, 8 * sc, 28 * sc, inW + 80 * sc);
+TextLayout.Resolve(Cfg.NameAnchor, Cfg.NameAlign, bw, bw, inW, hpH, 0, 0, w, h, pad, sc, nFs, nEst, true, Cfg.NameOffsetX, Cfg.NameOffsetY, out nx, out ny, out nw, out nh, out nAl);
+}
 if (Cfg.ShowEnemyIcon && hos && eIc > 0)
 {
-float iz = MathF.Max(12, MathF.Round(nFs * 1.32f));
-_eIc.Set(nx, MathF.Round(ny + (nh - iz) * .5f), iz, iz, eIc);
-nx += iz + MathF.Round(2 * sc);
-nw = MathF.Max(24, nw - iz - 2 * sc);
+float iz = Cfg.EnemyIconSize > .5f ? MathF.Max(8, MathF.Round(Cfg.EnemyIconSize * sc)) : MathF.Max(12, MathF.Round(nFs * 1.32f));
+float iGap = MathF.Round(MathF.Max(0, Cfg.EnemyIconGap) * sc);
+_eIc.Set(MathF.Round(nx + Cfg.EnemyIconOffsetX * sc), MathF.Round(ny + (nh - iz) * .5f + Cfg.EnemyIconOffsetY * sc), iz, iz, eIc);
+if (nAl == AlignmentType.Left)
+{
+nx += iz + iGap;
+nw = MathF.Max(24, nw - iz - iGap);
+}
 }
 else _eIc.Vis(false);
-_nm.Set(nx, ny, nw, nh, dn, Fmt.Ft(Cfg.NameFont), nFs, AlignmentType.Left, nc, Cfg.NameOutlineColor, true);
+_nm.Set(nx, ny, nw, nh, dn, Fmt.Ft(Cfg.NameFont), nFs, nAl, nc, Cfg.NameOutlineColor, true, Cfg.NameEffect);
 }
 else
 {
 _eIc.Vis(false);
 _nm.Vis(false);
 }
-if (hpS.Length > 0) _hpT.Set(MathF.Round(bw + inW - hpBW - pad), MathF.Round(bw + (hpH - MathF.Max(hpH, hFs + 4)) * .5f), hpBW, MathF.Max(hpH, hFs + 4), hpS, Fmt.Ft(Cfg.HpFont), hFs, AlignmentType.Right, Cfg.HpColor, Cfg.HpOutlineColor);
+if (hpS.Length > 0)
+{
+if (Cfg.HpAnchor == FrameAnchor.Auto) _hpT.Set(MathF.Round(bw + inW - hpBW - pad + Cfg.HpOffsetX * sc), MathF.Round(bw + (hpH - MathF.Max(hpH, hFs + 4)) * .5f + Cfg.HpOffsetY * sc), hpBW, MathF.Max(hpH, hFs + 4), hpS, Fmt.Ft(Cfg.HpFont), hFs, Fmt.Al(Cfg.HpAlign, AlignmentType.Right), Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+else
+{
+TextLayout.Resolve(Cfg.HpAnchor, Cfg.HpAlign, bw, bw, inW, hpH, 0, 0, w, h, pad, sc, hFs, hpBW, false, Cfg.HpOffsetX, Cfg.HpOffsetY, out float hx, out float hy, out float hw, out float hh, out var hAl);
+_hpT.Set(hx, hy, hw, hh, hpS, Fmt.Ft(Cfg.HpFont), hFs, hAl, Cfg.HpColor, Cfg.HpOutlineColor, false, Cfg.HpEffect);
+}
+}
 else _hpT.Vis(false);
 if (kind == UnitFrameKind.Target)
 {
 if (Cfg.ShowTargetOfTarget && hT)
 {
 float tw = MathF.Max(56, MathF.Round(Cfg.TotWidth * sc)), th = MathF.Max(10, MathF.Round(Cfg.TotHeight * sc));
-float tx = MathF.Round(w - tw), ty = MathF.Round(h + MathF.Max(2, bw + 1));
+float tGap = MathF.Round(Cfg.TotGap * sc);
+var (btx, bty) = Cfg.TotAnchor switch
+{
+SubBarAnchor.BottomLeft => (0f, h + tGap), SubBarAnchor.TopRight => (w - tw, -th - tGap), SubBarAnchor.TopLeft => (0f, -th - tGap), SubBarAnchor.OutsideRight => (w + tGap, (h - th) * .5f), SubBarAnchor.OutsideLeft => (-tw - tGap, (h - th) * .5f), _ => (w - tw, h + tGap)
+};
+float tx = MathF.Round(btx + Cfg.TotOffsetX * sc), ty = MathF.Round(bty + Cfg.TotOffsetY * sc);
 _int.TotAct = true;
 _int.TotPos = new(tx, ty);
 _int.TotSz = new(tw, th);
 _totB.Set(tx, ty, tw, th, Cfg.BorderColor);
 _totBar.Set(tx + bw, ty + bw, tw - bw * 2, th - bw * 2, Cfg.BackgroundColor, totP, totH ? Cfg.HostileColor : JobPalette.JobColor(totJ), bTx, false, 0, default);
-uint tFs = Fs(10, sc, 40);
-_totN.Set(tx + bw + MathF.Round(3 * sc), ty + bw, MathF.Max(16, tw - bw * 2 - 6 * sc), MathF.Max(th - bw * 2, tFs + 2), totN, FontType.Axis, tFs, AlignmentType.Left, Vector4.One, new(0, 0, 0, .95f), true);
+uint tFs = Fs(Cfg.TotFontSize, sc, 40);
+float tth = MathF.Max(th - bw * 2, tFs + 2);
+string totDisp = Cfg.TotShowHpPercent ? $"{totN} ({Fmt.Pct((int)MathF.Round(totP * 100))})" : totN;
+_totN.Set(MathF.Round(tx + bw + MathF.Round(3 * sc) + Cfg.TotTextOffsetX * sc), MathF.Round(ty + bw + (th - bw * 2 - tth) * .5f + Cfg.TotTextOffsetY * sc), MathF.Max(16, tw - bw * 2 - 6 * sc), tth, totDisp, Fmt.Ft(Cfg.TotFont), tFs, Fmt.Al(Cfg.TotTextAlign, AlignmentType.Left), Cfg.TotTextColor, Cfg.TotTextOutlineColor, true, Cfg.TotTextEffect);
 }
 else
 {
@@ -1064,7 +1189,16 @@ _totN.Vis(false);
 }
 if (_cast is { } mc)
 {
-if (Cfg.ShowEmbeddedCastBar && hC) mc.Set(bw, MathF.Round(h + MathF.Max(1, bw)) + bw, inW, MathF.Max(6, MathF.Round(Cfg.EmbeddedCastBarHeight * sc)), bw, true, Cfg.BorderColor, Cfg.BackgroundColor, cIn ? Cfg.EmbeddedCastInterruptibleColor : Cfg.EmbeddedCastBarColor, bTx, cP, 0, $"{cN}  {Fmt.Tenth(cR)}", "", Fs(10, sc, 40), sc);
+if (Cfg.ShowEmbeddedCastBar && hC)
+{
+float cw = Cfg.EmbeddedCastBarWidth > .5f ? MathF.Max(40, MathF.Round(Cfg.EmbeddedCastBarWidth * sc)) : inW;
+float ch = MathF.Max(6, MathF.Round(Cfg.EmbeddedCastBarHeight * sc));
+float cGap = MathF.Round(Cfg.EmbeddedCastBarGap * sc);
+float cx = MathF.Round(bw + (inW - cw) * .5f + Cfg.EmbeddedCastBarOffsetX * sc);
+float cy = MathF.Round(h + cGap + bw + Cfg.EmbeddedCastBarOffsetY * sc);
+var mcSt = Cfg.ToEmbeddedCastStyle();
+mc.Set(cx, cy, cw, ch, bw, true, Cfg.BorderColor, Cfg.BackgroundColor, cIn ? Cfg.EmbeddedCastInterruptibleColor : Cfg.EmbeddedCastBarColor, bTx, cP, Cfg.EmbeddedCastShowIcon ? cIc : 0, cN, Cfg.EmbeddedCastShowTime ? Fmt.Tenth(cR) : "", Fs(Cfg.EmbeddedCastFontSize, sc, 40), sc, true, in mcSt);
+}
 else mc.Hide();
 }
 }

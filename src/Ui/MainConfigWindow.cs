@@ -48,7 +48,7 @@ internal sealed class MainConfigWindow : Window
 
     private static readonly (string Title, string[] Ids)[] SidebarGroups =
     [
-        ("单位血条", ["player_frame", "target_frame", "focus_frame"]),
+        ("单位血条", ["player_frame", "target_frame", "target_of_target_frame", "focus_frame"]),
         ("咏唱条", ["player_castbar", "target_cast_bar"]),
         ("团队与战斗", ["party_list", "enemy_list", "name_plates"]),
     ];
@@ -244,8 +244,10 @@ internal sealed class MainConfigWindow : Window
             float prevComboW = MathF.Max(130f, maxLabelW + ImGui.GetFrameHeight() + style.FramePadding.X * 2f + 12f);
             ImGui.SetNextItemWidth(prevComboW);
             if (ImGui.Combo("##mod_prev", ref pIdx, module.PreviewModeLabels, module.PreviewModeLabels.Length))
+            {
                 module.PreviewModeIndex = pIdx;
                 ConfigSanitizer.Bump();
+            }
         }
 
         float resetBtnW = ImGui.CalcTextSize("恢复默认").X + ImGui.GetStyle().FramePadding.X * 2f + 10f;
@@ -279,6 +281,7 @@ internal sealed class MainConfigWindow : Window
             _cfg.Theme.DarkModeHealth = darkMode;
             _cfg.PlayerFrame.DarkModeHealth = darkMode;
             _cfg.TargetFrame.DarkModeHealth = darkMode;
+            _cfg.TargetOfTargetFrame.DarkModeHealth = darkMode;
             _cfg.FocusFrame.DarkModeHealth = darkMode;
             _cfg.PartyList.DarkModeHealth = darkMode;
             _cfg.EnemyList.DarkModeHealth = darkMode;
@@ -791,6 +794,7 @@ internal sealed class MainConfigWindow : Window
         _cfg.TargetCastBar.BarTexture = style;
         _cfg.PlayerFrame.BarTexture = style;
         _cfg.TargetFrame.BarTexture = style;
+        _cfg.TargetOfTargetFrame.BarTexture = style;
         _cfg.FocusFrame.BarTexture = style;
         _cfg.PartyList.BarTexture = style;
         _cfg.EnemyList.BarTexture = style;
@@ -804,26 +808,45 @@ internal sealed class MainConfigWindow : Window
 
         _cfg.PlayerCastBar.SpellNameFont = nameFont;
         _cfg.PlayerCastBar.CastTimeFont = numFont;
+        _cfg.PlayerCastBar.LatencyTextFont = numFont;
 
         _cfg.TargetCastBar.SpellNameFont = nameFont;
         _cfg.TargetCastBar.CastTimeFont = numFont;
 
-        _cfg.PlayerFrame.NameFont = nameFont;
-        _cfg.PlayerFrame.HpFont = numFont;
-        _cfg.TargetFrame.NameFont = nameFont;
-        _cfg.TargetFrame.HpFont = numFont;
-        _cfg.FocusFrame.NameFont = nameFont;
-        _cfg.FocusFrame.HpFont = numFont;
+        foreach (var uf in new[] { _cfg.PlayerFrame, _cfg.TargetFrame, _cfg.TargetOfTargetFrame, _cfg.FocusFrame })
+        {
+            uf.NameFont = nameFont;
+            uf.HpFont = numFont;
+            uf.MetaFont = numFont;
+            uf.ResourceTextFont = numFont;
+            uf.TotFont = nameFont;
+            uf.EmbeddedCastFont = nameFont;
+            uf.EmbeddedCastTimeFont = numFont;
+        }
 
         _cfg.PartyList.NameFont = nameFont;
         _cfg.PartyList.HpFont = numFont;
+        _cfg.PartyList.EnmityRankFont = numFont;
+        _cfg.PartyList.CastBarNameFont = nameFont;
+        _cfg.PartyList.CastBarTimeFont = numFont;
         _cfg.PartyList.StatusTimerFont = numFont;
         _cfg.PartyList.StatusStackFont = numFont;
 
         _cfg.EnemyList.NameFont = nameFont;
         _cfg.EnemyList.HpFont = numFont;
+        _cfg.EnemyList.ThreatTextFont = numFont;
+        _cfg.EnemyList.LetterFont = nameFont;
+        _cfg.EnemyList.CastBarNameFont = nameFont;
+        _cfg.EnemyList.CastBarTimeFont = numFont;
+        _cfg.EnemyList.StatusTimerFont = numFont;
+        _cfg.EnemyList.StatusStackFont = numFont;
 
         _cfg.NamePlates.NameFont = nameFont;
         _cfg.NamePlates.HpFont = numFont;
+        _cfg.NamePlates.FriendlyNameFont = nameFont;
+        _cfg.NamePlates.CastBarNameFont = nameFont;
+        _cfg.NamePlates.CastBarTimeFont = numFont;
+        _cfg.NamePlates.StatusTimerFont = numFont;
+        _cfg.NamePlates.StatusStackFont = numFont;
     }
 }

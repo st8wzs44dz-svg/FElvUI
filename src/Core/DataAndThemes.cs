@@ -180,7 +180,7 @@ Id = id, DisplayName = n, Subtitle = sub, Swatches = sw, Tex = t, Dark = dk, Sch
 internal static class ThemePresetCatalog
 {
 private static Vector4 Sw(uint rgb, float a = 1f) => JobPalette.Hex(rgb, a);
-public static readonly ThemePresetDef[] Presets = [ ThemePresetDef.Parse(GlobalThemePreset.ObsidianRaid, "暗曜高难", "深黑底板 + 暗黑血条 + 职业色名字", [Sw(0x101216), Sw(0x2A2E37), Sw(0x4A8FE7), Sw(0x34D399)], BarTextureStyle.Minimalist, true, JobColorScheme.Standard, "101216:92,040507:98,2A2E37,3A7E62,4A8FE7,6366F1,34D399,DC2626,10B981,EF4444:60,F87171,FFFFFF:92," + "60C8FA:72,E0F2FE:96,F59E0B:76,3B82F6,10B981,A855F7,D14343,D6A642,3A9E6F,2F333B,26B884,F3F4F6,E5E7EB,000000:96," + "60A5FA,22D3EE,FACC15,F43F5E,EF4444,EF4444,F59E0B"), ThemePresetDef.Parse(GlobalThemePreset.FrostedGlass, "现代毛玻璃", "半透明蓝灰底板 + 微光细边框", [Sw(0x161D2B, 0.85f), Sw(0x9AB8D8, 0.70f), Sw(0x56B4E9), Sw(0x7DD3FC)], BarTextureStyle.GlassFrost, false, JobColorScheme.Standard, "0E121C:58,FFFFFF:18,222A3B:82,38A392:90,56B4E9:94,7289DA:94,5EEAD4:95,F87171:95,4ADE80:95," + "FB7185:55,FDA4AF,FFFFFF:96,7DD3FC:65,FFFFFF:92,FDBA74:72,38BDF8:95,34D399:95,C084FC:95,E05662:92,E5BE5B:92,4EBA88:92," + "404859:78,2DD4BF:92,F8FAFC,F1F5F9,000000:90,FFFFFF:95,38E8FF,FDE047,FB7185,F87171,FB7185,FBBF24"), ThemePresetDef.Parse(GlobalThemePreset.EorzeaGold, "艾欧泽亚暗金", "深海蓝炭底 + 暗金边框 + 丝绸光泽", [Sw(0x0D1018), Sw(0xA68C58), Sw(0xD8A24A), Sw(0xF2D28B)], BarTextureStyle.SilkBevel, false, JobColorScheme.Standard, "0D1018:92,A68C58:92,232630,468C6E,D8A24A,5B73B8,F2D28B,B83232,4EA874,B83232:62,E87A6E," + "FFF3D1:95,E6C87A:68,FFF2C6:96,D99B4A:78,3D74B8,4EA372,9E72BF,B83C3C,C9A24B,46966D,383A42,3AB08C,F7F2E7,F3ECDD," + "000000:96,F2D28B,4AE0F2,F5CA5A,E04E7E,DC3838,DC3838,E6A842"), ThemePresetDef.Parse(GlobalThemePreset.NeonTactical, "赛博战术", "深靛黑底 + 霓虹青边框 + 微斜纹材质", [Sw(0x080B12), Sw(0x00D4FF), Sw(0xFF2E93), Sw(0x1A2233)], BarTextureStyle.TechStripe, true, JobColorScheme.Standard, "080B12:94,1FD8E8:80,1A2233,00B8A9,00D4FF,7C3AED,2DF5B8,FF2E93,00F5A0,FF2E93:60,FF6BB3," + "E0FFFF,00E5FF:66,B8FFFF:98,FF9E00:78,0096FF,00E699,D946EF,FF3366,FFBE0B,06D6A0,1E2430,00F5D4,ECFEFF,D5F5FF," + "000000:96,00F5FF,00F5FF,FFE600,FF2E93,FF2E63,FF2E63,FF9E00"), ThemePresetDef.Parse(GlobalThemePreset.NordicMatte, "北欧莫兰迪", "极夜蓝灰 + 低饱和职业色 + 极简哑光", [Sw(0x1E222E), Sw(0x81A1C1), Sw(0x88C0D0), Sw(0xEBCB8B)], BarTextureStyle.Minimalist, false, JobColorScheme.NordicSoft, "1E222E:92,353D50:96,2E3440,7AA88F,81A1C1,B48EAD,A3BE8C,BF616A,A3BE8C,BF616A:62,D88C94," + "ECEFF4:92,88C0D0:70,D8DEE9:95,EBCB8B:74,5E81AC,8FBC8F,B48EAD,BF616A,EBCB8B,88B89A,3B4252,8FBCBB,ECEFF4,E5E9F0," + "000000:94,EBCB8B,88C0D0,EBCB8B,C97A9E,BF616A,BF616A,D08770"), new() { Id = GlobalThemePreset.ClassicElvUi, DisplayName = "经典 ElvUI", Subtitle = "柔和光泽 + 纯黑框 + 标准职业色", Swatches = [Sw(0x141519), Sw(0xD98A2B), Sw(0x3A8264), Sw(0x545CE0)], Tex = BarTextureStyle.Smooth, Dark = false, Scheme = JobColorScheme.Standard, C = [ new(.08f,.085f,.1f,.88f), new(0,0,0,.96f), new(.165f,.178f,.205f,1), new(.227f,.51f,.392f,1), new(.851f,.541f,.169f,1), new(.329f,.361f,.878f,1), new(.922f,.706f,.231f,1), new(.761f,.153f,.153f,1), new(.239f,.722f,.42f,1), new(.863f,.149f,.149f,.68f), new(1,.353f,.353f,1), new(1,1,1,.95f), new(.45f,.88f,1,.72f), new(.85f,.97f,1,.95f), new(.94f,.76f,.42f,.78f), JobPalette.MpColor, JobPalette.GpColor, JobPalette.CpColor, JobPalette.HostileColor, JobPalette.NeutralColor, JobPalette.FriendlyColor, JobPalette.DeadColor, new(.149f,.722f,.518f,1), Vector4.One, Vector4.One, new(0,0,0,.95f), new(1,.94f,.65f,1), new(.22f,.91f,1,1), new(.98f,.82f,.28f,1), new(.96f,.25f,.65f,1), new(.95f,.22f,.22f,1), new(.898f,.224f,.208f,1), new(.961f,.62f,.043f,1) ] } ];
+public static readonly ThemePresetDef[] Presets = [ ThemePresetDef.Parse(GlobalThemePreset.ObsidianRaid, "暗曜高难", "深黑底板 + 暗黑血条 + 职业色名字", [Sw(0x101216), Sw(0x2A2E37), Sw(0x4A8FE7), Sw(0x34D399)], BarTextureStyle.Minimalist, true, JobColorScheme.Standard, "101216:92,040507:98,2A2E37,3A7E62,4A8FE7,6366F1,34D399,DC2626,10B981,EF4444:60,F87171,FFFFFF:92," + "60C8FA:72,E0F2FE:96,F59E0B:76,3B82F6,10B981,A855F7,D14343,D6A642,3A9E6F,2F333B,26B884,F3F4F6,E5E7EB,000000:96," + "60A5FA,22D3EE,FACC15,F43F5E,EF4444,EF4444,F59E0B"), ThemePresetDef.Parse(GlobalThemePreset.FrostedGlass, "现代毛玻璃", "半透明蓝灰底板 + 微光细边框", [Sw(0x161D2B, 0.85f), Sw(0x9AB8D8, 0.70f), Sw(0x56B4E9), Sw(0x7DD3FC)], BarTextureStyle.GlassFrost, false, JobColorScheme.Standard, "0E121C:58,FFFFFF:18,222A3B:82,38A392:90,56B4E9:94,7289DA:94,5EEAD4:95,F87171:95,4ADE80:95," + "FB7185:55,FDA4AF,FFFFFF:96,7DD3FC:65,FFFFFF:92,FDBA74:72,38BDF8:95,34D399:95,C084FC:95,E05662:92,E5BE5B:92,4EBA88:92," + "404859:78,2DD4BF:92,F8FAFC,F1F5F9,000000:90,FFFFFF:95,38E8FF,FDE047,FB7185,F87171,FB7185,FBBF24"), ThemePresetDef.Parse(GlobalThemePreset.EorzeaGold, "艾欧泽亚暗金", "深海蓝炭底 + 暗金边框 + 丝绸光泽", [Sw(0x0D1018), Sw(0xA68C58), Sw(0xD8A24A), Sw(0xF2D28B)], BarTextureStyle.SilkBevel, false, JobColorScheme.Standard, "0D1018:92,A68C58:92,232630,468C6E,D8A24A,5B73B8,F2D28B,B83232,4EA874,B83232:62,E87A6E," + "FFF3D1:95,E6C87A:68,FFF2C6:96,D99B4A:78,3D74B8,4EA372,9E72BF,B83C3C,C9A24B,46966D,383A42,3AB08C,F7F2E7,F3ECDD," + "000000:96,F2D28B,4AE0F2,F5CA5A,E04E7E,DC3838,DC3838,E6A842"), ThemePresetDef.Parse(GlobalThemePreset.NeonTactical, "赛博战术", "深靛黑底 + 霓虹青边框 + 微斜纹材质", [Sw(0x080B12), Sw(0x00D4FF), Sw(0xFF2E93), Sw(0x1A2233)], BarTextureStyle.TechStripe, true, JobColorScheme.Standard, "080B12:94,1FD8E8:80,1A2233,00B8A9,00D4FF,7C3AED,2DF5B8,FF2E93,00F5A0,FF2E93:60,FF6BB3," + "E0FFFF,00E5FF:66,B8FFFF:98,FF9E00:78,0096FF,00E699,D946EF,FF3366,FFBE0B,06D6A0,1E2430,00F5D4,ECFEFF,D5F5FF," + "000000:96,00F5FF,00F5FF,FFE600,FF2E93,FF2E63,FF2E63,FF9E00"), ThemePresetDef.Parse(GlobalThemePreset.NordicMatte, "北欧莫兰迪", "极夜蓝灰 + 低饱和职业色 + 极简哑光", [Sw(0x1E222E), Sw(0x81A1C1), Sw(0x88C0D0), Sw(0xEBCB8B)], BarTextureStyle.Minimalist, false, JobColorScheme.NordicSoft, "1E222E:92,353D50:96,2E3440,7AA88F,81A1C1,B48EAD,A3BE8C,BF616A,A3BE8C,BF616A:62,D88C94," + "ECEFF4:92,88C0D0:70,D8DEE9:95,EBCB8B:74,5E81AC,8FBC8F,B48EAD,BF616A,EBCB8B,88B89A,3B4252,8FBCBB,ECEFF4,E5E9F0," + "000000:94,EBCB8B,88C0D0,EBCB8B,C97A9E,BF616A,BF616A,D08770"), new() { Id = GlobalThemePreset.ClassicElvUi, DisplayName = "经典 ElvUI", Subtitle = "柔和光泽 + 纯黑框 + 标准职业色", Swatches = [Sw(0x141519), Sw(0xD98A2B), Sw(0x3A8264), Sw(0x545CE0)], Tex = BarTextureStyle.Smooth, Dark = false, Scheme = JobColorScheme.Standard, C = [ new(.08f,.085f,.1f,.88f), new(0,0,0,.96f), new(.165f,.178f,.205f,1), new(.227f,.51f,.392f,1), new(.851f,.541f,.169f,1), new(.329f,.361f,.878f,1), new(.922f,.706f,.231f,1), new(.761f,.153f,.153f,1), new(.239f,.722f,.42f,1), new(.863f,.149f,.149f,.68f), new(1,.353f,.353f,1), new(1,1,1,.95f), new(.45f,.88f,1,.72f), new(.85f,.97f,1,.95f), new(.94f,.76f,.42f,.78f), JobPalette.MpColor, JobPalette.GpColor, JobPalette.CpColor, JobPalette.HostileColor, JobPalette.NeutralColor, JobPalette.FriendlyColor, JobPalette.DeadColor, new(.149f,.722f,.518f,1), Vector4.One, Vector4.One, new(0,0,0,.95f), new(1,.94f,.65f,1), new(.22f,.91f,1,1), new(.98f,.82f,.28f,1), new(.96f,.25f,.65f,1), new(.95f,.22f,.22f,1), new(.898f,.224f,.208f,1), new(.961f,.62f,.043f,1) ] }, ThemePresetDef.Parse(GlobalThemePreset.Endfield, "冷钢工业", "深石墨碳底 + 冷钢细框 + 工业电黄 / 战术青 / 绯红", [Sw(0x12151A), Sw(0xF5EC24), Sw(0x1CC4F0), Sw(0xE64B66)], BarTextureStyle.EndfieldTactical, false, JobColorScheme.Standard, "12151A:92,5E6A7A:92,232832,1CC4F0,E6BD24,28B8EB,F5EC24,F2542D,9EE032,E64B66:62,F5EC24,FFFCE0:96," + "E2F5FC:72,FFFFFF:96,F2D8DD:82,1CAEE8,A4DC34,9E7CF0,E64B66,E6BD24,1CC4F0,2D323B,4CD68A,F5F7FA,E8EDF2,080A0E:96," + "F5EC24,26E2FF,F2C229,FF4D79,F24838,E64B66,F09028") ];
 static ThemePresetCatalog()
 {
 Presets[0].C[11] = new(.95f, .98f, 1, .92f);
@@ -190,7 +190,7 @@ Presets[2].C[25] = new(.02f, .02f, .03f, .96f);
 Presets[3].C[25] = new(0, .02f, .05f, .96f);
 Presets[4].C[25] = new(.08f, .1f, .14f, .94f);
 }
-public static ThemePresetDef GetPreset(GlobalThemePreset id) => (uint)id < 6u ? Presets[(int)id] : Presets[5];
+public static ThemePresetDef GetPreset(GlobalThemePreset id) => (uint)id < (uint)Presets.Length ? Presets[(int)id] : Presets[5];
 public static void ApplyPreset(Configuration cfg, GlobalThemePreset id, bool bt)
 {
 var p = GetPreset(id);
@@ -208,8 +208,9 @@ cfg.PlayerCastBar.ChannelCastColor = c[5];
 cfg.PlayerCastBar.SlidecastReadyColor = c[6];
 cfg.PlayerCastBar.LatencyZoneColor = c[9];
 cfg.PlayerCastBar.LatencyTextColor = c[10];
+cfg.PlayerCastBar.LatencyTextOutlineColor = c[25];
 ApplyToTargetCastBar(cfg.TargetCastBar, p, bt);
-foreach (var u in new[] { cfg.PlayerFrame, cfg.TargetFrame, cfg.FocusFrame })
+foreach (var u in new[] { cfg.PlayerFrame, cfg.TargetFrame, cfg.TargetOfTargetFrame, cfg.FocusFrame })
 {
 Hp(u, p, bt);
 u.CustomPlayerColor = c[3];
@@ -219,23 +220,29 @@ u.FriendlyNpcColor = c[20];
 u.DeadColor = c[21];
 u.GpColor = c[16];
 u.CpColor = c[17];
-u.NameOutlineColor = u.HpOutlineColor = c[25];
+u.NameOutlineColor = u.HpOutlineColor = u.MetaOutlineColor = u.ResourceTextOutlineColor = u.TotTextOutlineColor = u.EmbeddedCastOutlineColor = c[25];
 u.EmbeddedCastBarColor = c[4];
 u.EmbeddedCastInterruptibleColor = c[7];
+u.ThresholdTickColor = new(c[23].X, c[23].Y, c[23].Z, .72f);
 }
 var pl = cfg.PartyList;
 Hp(pl, p, bt);
-pl.TextOutlineColor = c[25];
+pl.TextOutlineColor = pl.NameOutlineColor = pl.HpOutlineColor = pl.CastBarOutlineColor = c[25];
 pl.CustomHpColor = c[3];
 pl.DeadColor = c[21];
 pl.RaisedColor = c[22];
 pl.SelectedIndicatorColor = c[26];
 pl.CastBarNormalColor = c[4];
+pl.CastBarHealColor = c[22];
 pl.CastBarRaiseColor = c[8];
+pl.CastBarLimitBreakColor = c[28];
 pl.DispellableHighlightColor = c[27];
 pl.EnmityTopColor = c[31];
 pl.EnmitySecondColor = c[32];
 Th(cfg.EnemyList, p, bt);
+cfg.EnemyList.TankSecureColor = c[22];
+cfg.EnemyList.LetterBadgeBgColor = c[0];
+cfg.EnemyList.LetterBadgeTextColor = c[23];
 cfg.EnemyList.SelectedIndicatorColor = c[26];
 cfg.EnemyList.FocusTagColor = c[28];
 ApplyToNamePlates(cfg.NamePlates, p, bt);
@@ -251,6 +258,13 @@ t.FriendlyCastColor = p.C[3];
 internal static void ApplyToNamePlates(NamePlateConfig n, ThemePresetDef p, bool bt)
 {
 Th(n, p, bt);
+n.FriendlyColor = p.C[20];
+n.FriendlyShieldColor = p.C[12];
+n.FriendlyDispellableColor = p.C[27];
+n.FriendlyInvulnColor = p.C[28];
+n.FriendlyWalkingDeadColor = p.C[29];
+n.ExecuteMarkerColor = p.C[28];
+n.TankSecureColor = p.C[22];
 n.TargetBorderColor = p.C[26];
 n.FocusBorderColor = p.C[28];
 }
@@ -299,7 +313,7 @@ s.DarkHealthFillColor = c[2];
 s.DamageTrailColor = c[14];
 s.NameColor = c[23];
 s.HpColor = c[24];
-s.TextOutlineColor = c[25];
+s.TextOutlineColor = s.NameOutlineColor = s.HpOutlineColor = s.CastBarOutlineColor = c[25];
 s.TankLostColor = c[30];
 s.InterruptibleCastColor = c[7];
 if (s is EnemyListConfig el)
@@ -311,6 +325,7 @@ el.ThreatHighColor = c[32];
 }
 else if (s is NamePlateConfig np)
 {
+np.FriendlyNameOutlineColor = c[25];
 np.HostileColor = c[18];
 np.CastBarColor = c[4];
 np.ThreatTopColor = c[31];
@@ -339,7 +354,19 @@ public static bool RenamePreset(Configuration c, string o, string n) => Rename(c
 public static void ResetActivePresetToDefaults(Configuration c) => ResetActive(c);
 public static bool SwitchPreset(Configuration c, string n, bool pos) => Switch(c, n, pos);
 internal static readonly FieldInfo[] Pf = typeof(PresetPayload).GetFields();
-private static readonly FieldInfo[] Cf = Array.ConvertAll(Pf, f => typeof(Configuration).GetField(f.Name)!);
+internal static readonly (FieldInfo PayloadField, FieldInfo ConfigField, PresetScopeMask Flag)[] Entries =
+[
+(typeof(PresetPayload).GetField(nameof(PresetPayload.Theme))!, typeof(Configuration).GetField(nameof(Configuration.Theme))!, PresetScopeMask.Theme),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.PlayerCastBar))!, typeof(Configuration).GetField(nameof(Configuration.PlayerCastBar))!, PresetScopeMask.PlayerCastBar),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.TargetCastBar))!, typeof(Configuration).GetField(nameof(Configuration.TargetCastBar))!, PresetScopeMask.TargetCastBar),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.PlayerFrame))!, typeof(Configuration).GetField(nameof(Configuration.PlayerFrame))!, PresetScopeMask.PlayerFrame),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.TargetFrame))!, typeof(Configuration).GetField(nameof(Configuration.TargetFrame))!, PresetScopeMask.TargetFrame),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.TargetOfTargetFrame))!, typeof(Configuration).GetField(nameof(Configuration.TargetOfTargetFrame))!, PresetScopeMask.TargetOfTargetFrame),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.FocusFrame))!, typeof(Configuration).GetField(nameof(Configuration.FocusFrame))!, PresetScopeMask.FocusFrame),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.PartyList))!, typeof(Configuration).GetField(nameof(Configuration.PartyList))!, PresetScopeMask.PartyList),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.EnemyList))!, typeof(Configuration).GetField(nameof(Configuration.EnemyList))!, PresetScopeMask.EnemyList),
+(typeof(PresetPayload).GetField(nameof(PresetPayload.NamePlates))!, typeof(Configuration).GetField(nameof(Configuration.NamePlates))!, PresetScopeMask.NamePlates),
+];
 private static readonly JsonSerializerSettings Js = new()
 {
 ObjectCreationHandling = ObjectCreationHandling.Replace, MissingMemberHandling = MissingMemberHandling.Ignore, NullValueHandling = NullValueHandling.Ignore
@@ -350,24 +377,29 @@ public static void Populate(object d, object s) => JsonConvert.PopulateObject(Js
 public static PresetPayload CapturePayload(Configuration c, PresetScopeMask s)
 {
 var p = new PresetPayload();
-for (int i = 0; i < 9; i++) if (s.HasFlag((PresetScopeMask)(1 << i))) Pf[i].SetValue(p, CloneObj(Cf[i].GetValue(c)!));
+foreach (var e in Entries) if (s.HasFlag(e.Flag)) e.PayloadField.SetValue(p, CloneObj(e.ConfigField.GetValue(c)!));
 return p;
 }
 public static void ApplyInPlace(Configuration c, PresetPayload p, PresetScopeMask s)
 {
 bool kp = s.HasFlag(PresetScopeMask.ModulePositions);
-for (int i = 0; i < 9; i++)
+foreach (var e in Entries)
 {
-var src = Pf[i].GetValue(p);
-if (src == null || !s.HasFlag((PresetScopeMask)(1 << i))) continue;
-var dst = Cf[i].GetValue(c)!;
+var src = e.PayloadField.GetValue(p);
+if (src == null || !s.HasFlag(e.Flag)) continue;
+var dst = e.ConfigField.GetValue(c)!;
 var sv = dst is HudPosConfig d0 ? (d0.NormX, d0.NormY, d0.HasNormalizedPosition, d0.OffsetX, d0.OffsetY) : default;
+var svTot = e.Flag == PresetScopeMask.TargetOfTargetFrame && dst is UnitFrameConfig u0 ? (u0.AnchorToTargetFrame, u0.TotAnchor, u0.TotGap, u0.TotOffsetX, u0.TotOffsetY) : default;
 if (dst is GlobalThemeConfig gt) gt.CustomJobColors = null;
 Populate(dst, src);
 if (dst is HudPosConfig d1 && d1 is not NamePlateConfig)
 {
 d1.AnchorToVanillaHud = false;
-if (!kp) (d1.NormX, d1.NormY, d1.HasNormalizedPosition, d1.OffsetX, d1.OffsetY) = sv;
+if (!kp)
+{
+(d1.NormX, d1.NormY, d1.HasNormalizedPosition, d1.OffsetX, d1.OffsetY) = sv;
+if (e.Flag == PresetScopeMask.TargetOfTargetFrame && dst is UnitFrameConfig u1) (u1.AnchorToTargetFrame, u1.TotAnchor, u1.TotGap, u1.TotOffsetX, u1.TotOffsetY) = svTot;
+}
 }
 }
 ConfigSanitizer.Sanitize(c);
@@ -442,7 +474,7 @@ a.UpdatedAtUtc = DateTime.UtcNow;
 public static int CountEnabled(PresetPayload d)
 {
 int n = 0;
-for (int i = 1; i < 9; i++) if (Pf[i].GetValue(d) is HudPosConfig h && h.Enabled) n++;
+foreach (var e in Entries) if (e.Flag != PresetScopeMask.Theme && e.PayloadField.GetValue(d) is HudPosConfig h && h.Enabled) n++;
 return n;
 }
 public static string UniqueName(Configuration c, string raw)
@@ -464,7 +496,7 @@ NullValueHandling = NullValueHandling.Ignore, ObjectCreationHandling = ObjectCre
 public static string Encode(PresetShareEnvelope e)
 {
 var p = new PresetPayload();
-for (int i = 0; i < 9; i++) if (e.Scope.HasFlag((PresetScopeMask)(1 << i))) PresetManager.Pf[i].SetValue(p, PresetManager.Pf[i].GetValue(e.Payload));
+foreach (var en in PresetManager.Entries) if (e.Scope.HasFlag(en.Flag)) en.PayloadField.SetValue(p, en.PayloadField.GetValue(e.Payload));
 var f = new PresetShareEnvelope
 {
 Name = string.IsNullOrWhiteSpace(e.Name) ? "未命名预设" : e.Name.Trim(), Description = e.Description?.Trim() ?? "", Scope = e.Scope, Payload = p
@@ -512,7 +544,7 @@ err = "版本或内容无效。";
 return false;
 }
 PresetScopeMask a = 0;
-for (int i = 0; i < 9; i++) if (PresetManager.Pf[i].GetValue(pd.Payload) != null) a |= (PresetScopeMask)(1 << i);
+foreach (var en in PresetManager.Entries) if (en.PayloadField.GetValue(pd.Payload) != null) a |= en.Flag;
 if (a == 0)
 {
 err = "无模块配置。";
@@ -532,27 +564,28 @@ return false;
 internal sealed unsafe class UiTextureLibrary(ITextureProvider tp, IPluginLog log) : IDisposable
 {
 public const float ShPadX = .16f, ShPadY = .12f, SqPad = .16f;
-public static readonly string[] StyleLabels = ["柔和光泽", "纯平极简", "玻璃高光", "极简微渐变", "前沿提亮", "毛玻璃微光", "丝绸微倒角", "微斜纹科技"];
-private readonly nint[] _b = new nint[8];
+public static readonly string[] StyleLabels = ["柔和光泽", "纯平极简", "玻璃高光", "极简微渐变", "前沿提亮", "毛玻璃微光", "丝绸微倒角", "微斜纹科技", "工业哑光"];
+private readonly nint[] _b = new nint[StyleLabels.Length];
 private nint _sp, _su, _sd, _sq;
 private bool _init, _dis;
 public Texture* SparkTexture => (Texture*)_sp;
 public Texture* ShieldGlowUpTexture => (Texture*)_su;
 public Texture* ShieldGlowDownTexture => (Texture*)_sd;
 public Texture* SquareGlowTexture => (Texture*)_sq;
-public Texture* GetBar(BarTextureStyle s) => (Texture*)((uint)s < 8u && _b[(int)s] != 0 ? _b[(int)s] : _b[0]);
+public Texture* GetBar(BarTextureStyle s) => (Texture*)((uint)s < (uint)_b.Length && _b[(int)s] != 0 ? _b[(int)s] : _b[0]);
 public void Initialize()
 {
 if (_init || _dis) return;
 _init = true;
 try
 {
-Func<float, float, float>[] ev = [Sm, (_, _) => 1f, (_, v) => v < .05f ? 1 : v < .46f ? L(.98f, .84f, (v - .05f) / .41f) : v < .5f ? L(.76f, .66f, (v - .46f) / .04f) : L(.68f, .82f, (v - .5f) * 2), (_, v) => L(1, .88f, v), (u, v) => Math.Clamp(Sm(u, v) * L(.84f, 1.05f, MathF.Pow(u, 1.3f)), 0, 1), (_, v) => v < .04f ? 1 : v < .14f ? L(.98f, .88f, (v - .04f) * 10) : v < .55f ? L(.88f, .78f, (v - .14f) / .41f) : L(.78f, .68f, (v - .55f) / .45f), (_, v) => v < .08f ? L(.98f, .9f, v / .08f) : v < .5f ? L(.9f, .94f, MathF.Sin((v - .08f) / .42f * MathF.PI)) : v > .9f ? L(.74f, .64f, (v - .9f) * 10) : L(.9f, .74f, (v - .5f) / .4f), (u, v) => { float p = (u + v) * 8; return Math.Clamp(L(.96f, .82f, v) + (p - MathF.Floor(p) < .5f ? .03f : -.03f), 0, 1); }];
-for (int i = 0; i < 8; i++)
+Func<float, float, float>[] ev = [Sm, (_, _) => 1f, (_, v) => v < .05f ? 1 : v < .46f ? L(.98f, .84f, (v - .05f) / .41f) : v < .5f ? L(.76f, .66f, (v - .46f) / .04f) : L(.68f, .82f, (v - .5f) * 2), (_, v) => L(1, .88f, v), (u, v) => Math.Clamp(Sm(u, v) * L(.84f, 1.05f, MathF.Pow(u, 1.3f)), 0, 1), (_, v) => v < .04f ? 1 : v < .14f ? L(.98f, .88f, (v - .04f) * 10) : v < .55f ? L(.88f, .78f, (v - .14f) / .41f) : L(.78f, .68f, (v - .55f) / .45f), (_, v) => v < .08f ? L(.98f, .9f, v / .08f) : v < .5f ? L(.9f, .94f, MathF.Sin((v - .08f) / .42f * MathF.PI)) : v > .9f ? L(.74f, .64f, (v - .9f) * 10) : L(.9f, .74f, (v - .5f) / .4f), (u, v) => { float p = (u + v) * 8; return Math.Clamp(L(.96f, .82f, v) + (p - MathF.Floor(p) < .5f ? .03f : -.03f), 0, 1); }, Ef];
+for (int i = 0; i < _b.Length; i++)
 {
-int sz = i == 1 ? 8 : 64;
+int w = i == 1 ? 8 : i == 8 ? 128 : 64;
+int h = i == 1 ? 8 : 64;
 var fn = ev[i];
-_b[i] = Build($"FB{i}", sz, sz, (x, y) => { byte v = (byte)MathF.Round(Math.Clamp(fn((float)x / (sz - 1), (float)y / (sz - 1)), 0, 1) * 255); return (v, v, v, 255); });
+_b[i] = Build($"FB{i}", w, h, (x, y) => { byte v = (byte)MathF.Round(Math.Clamp(fn((float)x / (w - 1), (float)y / (h - 1)), 0, 1) * 255); return (v, v, v, 255); });
 }
 _sp = Build("FSp", 32, 64, (x, y) => { float v = (y + .5f) / 64, d = MathF.Abs((x + .5f) / 32 - .5f) * 2; float a = (MathF.Exp(-d * d * 46) + MathF.Exp(-d * d * 5.2f) * .55f * Math.Clamp(1 - d, 0, 1)) * MathF.Min(S0(0, .14f, v), S0(1, .86f, v)); return (255, 255, 255, (byte)MathF.Round(Math.Clamp(a, 0, 1) * 255)); });
 _su = Sh("FSu", true);
@@ -592,6 +625,13 @@ buf[i + 3] = a;
 }
 return tp.ConvertToKernelTexture(tp.CreateFromRaw(RawImageSpecification.Rgba32(w, h), buf, n), false);
 }
+private static float Ef(float u, float v)
+{
+float vert = v < .05f ? L(1f, .95f, v / .05f) : v <= .89f ? L(.95f, .90f, (v - .05f) / .84f) : L(.90f, .78f, (v - .89f) / .11f);
+float horiz = u < .92f ? L(.96f, .99f, u / .92f) : 1f;
+float lead = (u > .92f ? S0(.92f, .99f, u) * .06f : 0f) + (u >= .984f && v <= .94f ? .05f : 0f);
+return Math.Clamp(vert * horiz + lead, 0f, 1f);
+}
 private static float Sm(float _, float v) => v < .06f ? L(1, .94f, v / .06f) : v < .42f ? L(.94f, .98f, MathF.Sin((v - .06f) / .36f * MathF.PI)) : L(.92f, .62f, MathF.Pow((v - .42f) / .58f, 1.15f));
 private static float Glow(float sd, float end, float fs)
 {
@@ -623,7 +663,7 @@ public void Dispose()
 {
 if (_dis) return;
 _dis = true;
-for (int i = 0; i < 8; i++) Rel(ref _b[i]);
+for (int i = 0; i < _b.Length; i++) Rel(ref _b[i]);
 Rel(ref _sp);
 Rel(ref _su);
 Rel(ref _sd);
